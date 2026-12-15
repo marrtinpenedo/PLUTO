@@ -465,6 +465,9 @@ def build_app(
 
                 gr.Markdown(
                     "#### Top Variables por Impacto SHAP\n"
+                    "La tabla muestra las entradas de CatBoost. Los valores numéricos del formulario "
+                    "se estandarizan con `StandardScaler`, las categorías se muestran como texto y "
+                    "las características del VAE se calculan a partir de las entradas numéricas.\n\n"
                     "_SHAP (+) empuja a NOK - SHAP (-) empuja a OK_"
                 )
                 shap_table = gr.DataFrame(value=None, label="", interactive=False)
@@ -588,13 +591,13 @@ def build_app(
                     [
                         {
                             "Variable":          name,
-                            "Valor": round(float(val), 4) if isinstance(val, (int, float, np.number)) else val,
+                            "Valor de entrada a CatBoost": round(float(val), 4) if isinstance(val, (int, float, np.number)) else val,
                             "SHAP Neto":         round(sv, 6),
                             "Direccion":         "NOK" if sv > 0 else ("OK" if sv < 0 else "Neutral"),
                         }
                         for name, val, sv in top_k
                     ],
-                    columns=["Variable", "Valor", "SHAP Neto", "Direccion"],
+                    columns=["Variable", "Valor de entrada a CatBoost", "SHAP Neto", "Direccion"],
                 )
 
                 state = {"label": label, "proba": proba, "top_k": top_k}
@@ -942,13 +945,13 @@ def build_app(
                     [
                         {
                             "Variable":  name,
-                            "Valor": round(float(val), 4) if isinstance(val, (int, float, np.number)) else val,
+                            "Valor de entrada a CatBoost": round(float(val), 4) if isinstance(val, (int, float, np.number)) else val,
                             "SHAP Neto": round(sv, 6),
                             "Direccion": "NOK" if sv > 0 else ("OK" if sv < 0 else "Neutral"),
                         }
                         for name, val, sv in top_k
                     ],
-                    columns=["Variable", "Valor", "SHAP Neto", "Direccion"],
+                    columns=["Variable", "Valor de entrada a CatBoost", "SHAP Neto", "Direccion"],
                 )
 
                 state = {"label": label, "proba": proba, "top_k": top_k}

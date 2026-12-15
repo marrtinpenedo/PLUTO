@@ -75,3 +75,10 @@ Conclusions:
 - **Batch upload/download through the browser UI:** `MLEngine.predict_batch` and `utils.demo.write_examples` were
   verified in pytest, but file upload/download widgets were not driven in Playwright.
 - **Other OS / Python versions:** verified only on Linux with Python 3.11.18 (not Windows, macOS, Python 3.10 or 3.12).
+
+## 5. SHAP display follow-up
+
+A targeted check on Python 3.11.18 exercised the Gradio callbacks for individual prediction and batch detail with
+fictional inputs, controlled scaler parameters and a classifier test double. Both displayed the standardised numeric
+input, the text category and a computed VAE feature under the new column heading. Each callback passes the feature
+frame returned by its prediction to the explainer. The check required no model training or industrial artifact.
