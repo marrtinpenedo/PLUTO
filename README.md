@@ -27,38 +27,36 @@ Python · PyTorch (VAE) · CatBoost (classifier and SHAP) · pandas · scikit-le
 
 ## 3. Application preview
 
-> Everything below comes from the **synthetic demo** (`python main.py --demo`): fictional signals, a tiny model
-> trained at start-up and no industrial data. Its probabilities say nothing about the historical experiments.
+PLUTO combines an OK/NOK prediction, its CatBoost SHAP contributions and an optional natural-language explanation from local Ollama. The runnable demo generates fictional inputs and trains a small synthetic model at startup.
 
-| Predicted OK | Predicted NOK |
-|---|---|
-| ![Synthetic demo, OK](docs/assets/demo-ok.png) | ![Synthetic demo, NOK](docs/assets/demo-nok.png) |
+![PLUTO synthetic demo showing an NOK prediction and its SHAP table](docs/assets/demo-nok.png)
 
-The assistant is optional. Without Ollama the application keeps working and says so:
+[OK prediction and SHAP table](docs/assets/demo-ok.png) · [Original application demo](doc/AVP3/Dise%C3%B1o%20sin%20t%C3%ADtulo.mp4) · [Reproducible synthetic demo](docs/assets/demo-walkthrough.webm)
 
-![Assistant without Ollama](docs/assets/demo-assistant-unavailable.png)
-
-A short screen recording is available in [`docs/assets/demo-walkthrough.webm`](docs/assets/demo-walkthrough.webm).
-The screenshots were captured with [`scripts/capture_demo_screenshots.py`](scripts/capture_demo_screenshots.py).
-No screenshot shows a real LLM answer: Ollama was not installed on the machine used to prepare them.
+The historical recording shows the original app, batch predictions and its assistant. The synthetic recording
+shows the earlier prediction walkthrough. [Dark theme and local assistant capture](docs/portfolio/verification.md#local-capture)
 
 ## 4. System architecture
 
 ```mermaid
-flowchart LR
-    A[Process variables<br/>CSV / Excel / form] --> B[Validation and imputation]
-    B --> C[Scaler + VAE encoder<br/>error + latent features]
-    C --> D[CatBoost classifier<br/>P&#40;NOK&#41;]
-    D --> E{P&#40;NOK&#41; ≥ threshold}
-    E -->|yes| F[NOK]
-    E -->|no| G[OK]
-    D --> H[Native CatBoost SHAP]
-    H --> I[Top contributions table]
-    F --> J[Gradio UI]
-    G --> J
-    I --> J
-    I -.optional.-> K[Local LLM via Ollama<br/>127.0.0.1:11434]
-    K -.text.-> J
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 35}}}%%
+flowchart TD
+    Input["Process variables · CSV, Excel or form"] --> Validate["Gradio · validation and defaults"]
+    Validate --> Numeric["Numeric · imputation and standardisation"]
+    Validate --> Category["Categorical · missing-value fill and strings"]
+    Numeric --> VAE["VAE · latent means and reconstruction error"]
+    Numeric --> Features["CatBoost inputs · original and VAE features"]
+    Category --> Features
+    VAE --> Features
+    Features --> Model["CatBoost · P(NOK)"]
+    Model --> Decision["Decision · NOK if P(NOK) ≥ threshold, else OK"]
+    Model --> SHAP["Native CatBoost SHAP · selected contributions"]
+    Decision --> Result["Gradio · prediction and SHAP table"]
+    SHAP --> Result
+    Result --> Context["LLM context · prediction, threshold and contributions"]
+    Question["Gradio · user question"] --> Context
+    Context --> Ollama["Local Ollama · optional interpretation"]
+    Ollama --> Answer["Gradio · natural-language response"]
 ```
 
 | Module | Role |
@@ -126,7 +124,7 @@ Requirements: Python 3.11 (the only version tested; 3.10–3.12 are the declared
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-app.txt                    # CPU PyTorch: add --extra-index-url https://download.pytorch.org/whl/cpu
-python main.py --demo                                  # http://127.0.0.1:7860
+python main.py --demo                                  # http://127.0.0.1:7860/?__theme=dark
 ```
 
 The demo trains a very small model on fictional data in a few seconds, then lets you load an OK or a NOK example

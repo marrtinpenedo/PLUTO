@@ -1,6 +1,7 @@
 """Optional interpretation of classifier output through the local Ollama API."""
 
 import json
+import os
 from typing import Generator
 
 import requests
@@ -91,10 +92,11 @@ def build_prompt(
 def stream_response(prompt: str, model: str) -> Generator[str, None, None]:
     payload = {"model": model, "system": SYSTEM_PROMPT, "prompt": prompt, "stream": True}
     buffer = ""
+    read_timeout = None if os.environ.get("PLUTO_OLLAMA_CAPTURE") == "1" else REQUEST_TIMEOUT
     try:
         with _local_session() as session, session.post(
             f"{OLLAMA_BASE_URL}/api/generate", json=payload, stream=True,
-            timeout=(3, REQUEST_TIMEOUT), allow_redirects=False,
+            timeout=(3, read_timeout), allow_redirects=False,
         ) as response:
             if response.status_code != 200:
                 yield "Ollama no pudo generar una respuesta."

@@ -27,38 +27,36 @@ Python · PyTorch (VAE) · CatBoost (clasificador y SHAP) · pandas · scikit-le
 
 ## 3. Vista previa de la aplicación
 
-> Todo lo siguiente procede de la **demo sintética** (`python main.py --demo`): señales ficticias, un modelo diminuto
-> entrenado al arrancar y ningún dato industrial. Sus probabilidades no dicen nada sobre los experimentos históricos.
+PLUTO reúne la predicción OK/NOK, sus contribuciones SHAP de CatBoost y una interpretación opcional en lenguaje natural mediante Ollama local. La demo genera entradas ficticias y entrena un modelo sintético pequeño al arrancar.
 
-| Predicción OK | Predicción NOK |
-|---|---|
-| ![Demo sintética, OK](docs/assets/demo-ok.png) | ![Demo sintética, NOK](docs/assets/demo-nok.png) |
+![Demo sintética de PLUTO con una predicción NOK y su tabla SHAP](docs/assets/demo-nok.png)
 
-El asistente es opcional. Sin Ollama la aplicación sigue funcionando y lo indica:
+[Predicción OK y tabla SHAP](docs/assets/demo-ok.png) · [Demo de la aplicación original](doc/AVP3/Dise%C3%B1o%20sin%20t%C3%ADtulo.mp4) · [Demo sintética reproducible](docs/assets/demo-walkthrough.webm)
 
-![Asistente sin Ollama](docs/assets/demo-assistant-unavailable.png)
-
-Hay una grabación breve en [`docs/assets/demo-walkthrough.webm`](docs/assets/demo-walkthrough.webm). Las capturas se
-generaron con [`scripts/capture_demo_screenshots.py`](scripts/capture_demo_screenshots.py). Ninguna muestra una
-respuesta real de un LLM: Ollama no estaba instalado en la máquina usada para prepararlas.
+La grabación histórica muestra la interfaz original, las predicciones por lotes y el asistente. La grabación
+sintética muestra la demostración anterior de las predicciones. [Captura en modo oscuro con el asistente local](docs/portfolio/verification.md#local-capture)
 
 ## 4. Arquitectura
 
 ```mermaid
-flowchart LR
-    A[Variables de proceso<br/>CSV / Excel / formulario] --> B[Validación e imputación]
-    B --> C[Scaler + encoder VAE<br/>error + características latentes]
-    C --> D[Clasificador CatBoost<br/>P&#40;NOK&#41;]
-    D --> E{P&#40;NOK&#41; ≥ umbral}
-    E -->|sí| F[NOK]
-    E -->|no| G[OK]
-    D --> H[SHAP nativo de CatBoost]
-    H --> I[Tabla de contribuciones principales]
-    F --> J[Interfaz Gradio]
-    G --> J
-    I --> J
-    I -.opcional.-> K[LLM local con Ollama<br/>127.0.0.1:11434]
-    K -.texto.-> J
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 35}}}%%
+flowchart TD
+    Input["Variables de proceso · CSV, Excel o formulario"] --> Validate["Gradio · validación y valores por defecto"]
+    Validate --> Numeric["Numéricas · imputación y estandarización"]
+    Validate --> Category["Categóricas · imputación y conversión a texto"]
+    Numeric --> VAE["VAE · medias latentes y error de reconstrucción"]
+    Numeric --> Features["Entradas a CatBoost · variables originales y del VAE"]
+    Category --> Features
+    VAE --> Features
+    Features --> Model["CatBoost · P(NOK)"]
+    Model --> Decision["Decisión · NOK si P(NOK) ≥ umbral, OK en otro caso"]
+    Model --> SHAP["SHAP nativo de CatBoost · contribuciones seleccionadas"]
+    Decision --> Result["Gradio · predicción y tabla SHAP"]
+    SHAP --> Result
+    Result --> Context["Contexto del LLM · predicción, umbral y contribuciones"]
+    Question["Gradio · pregunta del usuario"] --> Context
+    Context --> Ollama["Ollama local · interpretación opcional"]
+    Ollama --> Answer["Gradio · respuesta en lenguaje natural"]
 ```
 
 | Módulo | Función |
@@ -127,7 +125,7 @@ Requisitos: Python 3.11 (única versión probada; 3.10–3.12 son el objetivo de
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-app.txt                    # PyTorch CPU: añade --extra-index-url https://download.pytorch.org/whl/cpu
-python main.py --demo                                  # http://127.0.0.1:7860
+python main.py --demo                                  # http://127.0.0.1:7860/?__theme=dark
 ```
 
 La demo entrena en unos segundos un modelo muy pequeño con datos ficticios y permite cargar un ejemplo OK o NOK e inspeccionar
