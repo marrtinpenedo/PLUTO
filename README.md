@@ -143,7 +143,6 @@ Requirements: Python 3.11 (the only version tested; 3.10–3.12 are the declared
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-app.txt                    # CPU PyTorch: add --extra-index-url https://download.pytorch.org/whl/cpu
-python main.py --demo                                  # http://127.0.0.1:7860/?__theme=dark
 ```
 
 ### Run the original industrial model
@@ -168,16 +167,25 @@ independent evaluation set. See [`data/prueba/README.md`](data/prueba/README.md)
 You can also use other CSV or Excel files with columns recognised by the model; extra columns are ignored and missing
 model inputs receive defaults.
 
-To enable the local assistant, start Ollama with cloud features disabled in another terminal, then pass an installed
-local model to PLUTO. Pulling a model for the first time requires a network connection; inference runs on localhost.
+To enable the local assistant, use two terminals. Ollama serves the model on loopback; PLUTO sends it the current
+prediction and SHAP context. `qwen2.5:3b` is a tested example. Downloading it for the first time requires a network
+connection; inference runs locally.
+
+**Terminal 1 — Ollama server**
 
 ```bash
 OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve
-ollama pull <model>
-python main.py --model models/exp05_vae_catboost_v2.pkl --ollama-model <model>
 ```
 
-### Run the synthetic alternative
+**Terminal 2 — install the model if needed, then start PLUTO**
+
+```bash
+ollama list
+ollama pull qwen2.5:3b                              # only if it is not installed yet
+python main.py --model models/exp05_vae_catboost_v2.pkl --ollama-model qwen2.5:3b
+```
+
+### Synthetic alternative
 
 The demo builds a very small model on fictional data in a few seconds, then lets you load OK or NOK examples and inspect
 the prediction and SHAP table. To try its optional assistant:

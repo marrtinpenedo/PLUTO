@@ -144,7 +144,6 @@ Requisitos: Python 3.11 (única versión probada; 3.10–3.12 son el objetivo de
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-app.txt                    # PyTorch CPU: añade --extra-index-url https://download.pytorch.org/whl/cpu
-python main.py --demo                                  # http://127.0.0.1:7860/?__theme=dark
 ```
 
 ### Ejecutar el modelo industrial original
@@ -169,16 +168,25 @@ demostraciones funcionales, no un conjunto de evaluación independiente. Consult
 en [`data/prueba/README.md`](data/prueba/README.md). También puedes usar otros CSV o Excel con columnas reconocidas por el
 modelo; se ignoran las adicionales y las entradas que falten reciben valores por defecto.
 
-Para activar el asistente local, inicia Ollama con las funciones en la nube desactivadas en otra terminal y pasa a PLUTO
-un modelo local instalado. La primera descarga del modelo requiere conexión; la inferencia se ejecuta en localhost.
+Para activar el asistente local, usa dos terminales. Ollama sirve el modelo en loopback; PLUTO le envía el contexto de la
+predicción actual y sus contribuciones SHAP. `qwen2.5:3b` es un ejemplo probado. La primera descarga requiere conexión;
+la inferencia se ejecuta localmente.
+
+**Terminal 1 — servidor Ollama**
 
 ```bash
 OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve
-ollama pull <modelo>
-python main.py --model models/exp05_vae_catboost_v2.pkl --ollama-model <modelo>
 ```
 
-### Ejecutar la alternativa sintética
+**Terminal 2 — instala el modelo si hace falta y arranca PLUTO**
+
+```bash
+ollama list
+ollama pull qwen2.5:3b                              # solo si aún no está instalado
+python main.py --model models/exp05_vae_catboost_v2.pkl --ollama-model qwen2.5:3b
+```
+
+### Alternativa sintética
 
 La demo entrena en unos segundos un modelo muy pequeño con datos ficticios y permite cargar un ejemplo OK o NOK e inspeccionar
 la predicción y la tabla SHAP. Para probar su asistente opcional:
