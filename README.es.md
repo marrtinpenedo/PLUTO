@@ -7,15 +7,15 @@ y explica cada predicción. Combina un autoencoder variacional (VAE) con un clas
 de CatBoost y un LLM local opcional servido con Ollama, todo tras una interfaz Gradio.
 
 Se desarrolló en el Grado en Inteligencia Artificial de la Universidad de Santiago de Compostela (USC) como proyecto
-universitario para un caso de uso de CTAG. **No es un producto industrial validado** y los datos industriales sobre los
-que se construyó no forman parte de la demo incluida en este repositorio.
+universitario para un caso de uso de CTAG. PLUTO sigue siendo un prototipo académico. La demo sintética funciona
+de forma independiente del dataset y de los modelos industriales.
 
 ## 1. Descripción del proyecto
 
 | Pregunta | Respuesta |
 |---|---|
 | Tarea | Clasificación binaria de piezas (OK / NOK) a partir de variables de proceso |
-| Datos | Tabla industrial anonimizada, ~10 000 piezas, 100 variables de entrada, desbalanceada hacia NOK (≈76 % NOK en el hold-out; no se redistribuye) |
+| Datos | Tabla industrial anonimizada, ~10 000 piezas, 100 variables de entrada, desbalanceada hacia NOK (≈76 % NOK en el hold-out) |
 | Modelo | Características del VAE (error de reconstrucción + 12 dimensiones latentes) + CatBoost con categóricas nativas |
 | Explicaciones | SHAP nativo de CatBoost, agregado y mostrado en una tabla |
 | Asistente | LLM local opcional (Ollama) que redacta en lenguaje natural la predicción y la tabla SHAP |
@@ -69,6 +69,7 @@ flowchart LR
 | [`utils/llm_client.py`](utils/llm_client.py) | Construcción del prompt y cliente en streaming para un servidor Ollama local |
 | [`utils/demo.py`](utils/demo.py) | Generador de datos ficticios y modelo de demo pequeño y reproducible |
 | [`scripts/export_exp05_model.py`](scripts/export_exp05_model.py) | Entrenamiento/exportación del experimento seleccionado (requiere el dataset autorizado) |
+| [`data/raw/`](data/raw/) | Dataset original anonimizado de CTAG autorizado para su inclusión pública |
 | [`research/`](research) | Los once experimentos, notebooks y resultados históricos |
 
 ## 5. Resultados experimentales
@@ -146,31 +147,31 @@ pip install pytest && pytest                           # pruebas (aprox. un minu
 ```
 
 `--model` carga un fichero joblib, que puede ejecutar código arbitrario: usa solo artefactos generados por ti o de una
-fuente de confianza. La demo pública no depende de ningún archivo de modelo preentrenado. Entrenar el pipeline histórico requiere el
+fuente de confianza. La demo sintética entrena su propio modelo al arrancar. Entrenar el pipeline histórico requiere el
 dataset autorizado (`python scripts/export_exp05_model.py --data <fichero> --output <pkl>`, dependencias en
 `requirements-train.txt`). `requirements.txt` recoge el conjunto más amplio de los experimentos de investigación.
 
 ## 8. Limitaciones y privacidad de los datos
 
 - Prototipo académico; no se validó en producción y las métricas anteriores son modestas.
-- El dataset histórico, los CSV derivados, los notebooks, los artefactos entrenados y los documentos del proyecto proceden de
-  un caso de uso industrial. **No se ha confirmado su redistribución**, por lo que la demo pública usa solo datos ficticios.
-  Ver [`docs/portfolio/privacy-and-permissions.md`](docs/portfolio/privacy-and-permissions.md) (en inglés).
+- CTAG autorizó la inclusión pública del dataset original anonimizado en [`data/raw/`](data/raw/).
+  El informe recoge el alcance de la autorización y las decisiones pendientes sobre los materiales históricos.
+  [Informe de privacidad, licencias y permisos (en inglés)](docs/portfolio/privacy-and-permissions.md)
 - La aplicación escucha en `127.0.0.1`, usa `share=False`, desactiva la analítica de Gradio y la telemetría de Hugging Face y
   no carga fuentes remotas. Una prueba comprueba que arrancar la app y predecir no abre conexiones no locales.
 - Las etiquetas sintéticas siguen una regla inventada: la demo muestra cómo funciona el pipeline, no que detecte defectos.
 - Ni SHAP ni el texto del LLM deben usarse para decidir acciones correctivas físicas.
 
 Trabajo futuro (no realizado): intervalos de confianza y particiones repetidas, probabilidades calibradas, una ficha del dataset
-y una muestra pequeña autorizada para ejecutar el modelo histórico de extremo a extremo.
+y la recogida de variables de proceso adicionales para su evaluación.
 
 ## 9. Autores y agradecimientos
 
-Desarrollado por el equipo CTG GT14, con contribución equivalente:
+Desarrollado por el equipo CTG GT14.
 
-- Santiago Pereira
-- Martín Rodríguez
-- Lucas A. Martínez
+- **Santiago Pereira Olmeda** · [GitHub](https://github.com/santipereeira)
+- **Martín Rodríguez Penedo** · [GitHub](https://github.com/marrtinpenedo)
+- **Lucas Andrea Martínez Calveiro** · [GitHub](https://github.com/lucasmtnz23)
 
 Grado en Inteligencia Artificial, Universidad de Santiago de Compostela (USC), PIIA 2025/2026. Gracias a CTAG por proponer el
-caso de uso. Todavía no se ha elegido licencia; los autores no han acordado ninguna.
+caso de uso. La elección de una licencia del proyecto queda como decisión del equipo.

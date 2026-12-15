@@ -7,15 +7,15 @@ explains each prediction. It combines a variational autoencoder (VAE) with a Cat
 CatBoost SHAP values and an optional local LLM served by Ollama, behind a Gradio interface.
 
 It was developed in the Artificial Intelligence degree at the University of Santiago de Compostela (USC) as a
-university project for a CTAG use case. It is **not a validated industrial product**, and the industrial
-data it was built on is not part of the demo shipped in this repository.
+university project for a CTAG use case. PLUTO remains an academic prototype. The synthetic demo runs independently
+of the industrial dataset and trained artifacts.
 
 ## 1. Project overview
 
 | Question | Answer |
 |---|---|
 | Task | Binary classification of parts (OK / NOK) from process variables |
-| Data | Anonymised industrial table, ~10 000 parts, 100 input variables, imbalanced towards NOK (about 76 % NOK in the hold-out; not redistributed) |
+| Data | Anonymised industrial table, ~10 000 parts, 100 input variables, imbalanced towards NOK (about 76 % NOK in the hold-out) |
 | Model | VAE features (reconstruction error + 12 latent dimensions) + CatBoost with native categoricals |
 | Explanations | CatBoost native SHAP, aggregated and rendered in a table |
 | Assistant | Optional local LLM (Ollama) that rewrites the prediction and SHAP table in natural language |
@@ -69,6 +69,7 @@ flowchart LR
 | [`utils/llm_client.py`](utils/llm_client.py) | Prompt construction and streaming client for a local Ollama server |
 | [`utils/demo.py`](utils/demo.py) | Fictional data generator and small reproducible demo model |
 | [`scripts/export_exp05_model.py`](scripts/export_exp05_model.py) | Training/export pipeline of the selected experiment (needs the authorised dataset) |
+| [`data/raw/`](data/raw/) | Original anonymised CTAG dataset authorised for public inclusion |
 | [`research/`](research) | The eleven experiments, notebooks and historical results |
 
 ## 5. Experimental results
@@ -145,31 +146,31 @@ pip install pytest && pytest                           # test suite (about one m
 ```
 
 `--model` loads a joblib file, which can execute arbitrary code: only use artifacts you generated yourself or that
-come from a source you trust. The public demo does not rely on any pre-trained model file. Training the historical
+come from a source you trust. The synthetic demo trains its own model at startup. Training the historical
 pipeline requires the authorised dataset (`python scripts/export_exp05_model.py --data <file> --output <pkl>`,
 dependencies in `requirements-train.txt`). `requirements.txt` lists the larger set used by the research experiments.
 
 ## 8. Limitations and data privacy
 
 - Academic prototype; results were not validated in production and the metrics above are modest.
-- The historical dataset, derived CSV files, notebooks, trained artifacts and project documents come from an industrial
-  use case. **Their redistribution has not been confirmed**, so the public demo uses fictional data only.
-  See [`docs/portfolio/privacy-and-permissions.md`](docs/portfolio/privacy-and-permissions.md).
+- CTAG authorised public inclusion of the original anonymised dataset in [`data/raw/`](data/raw/).
+  The project review records the scope of that permission and the decisions still open for historical supporting
+  materials. [Privacy, licences and permissions](docs/portfolio/privacy-and-permissions.md)
 - The application binds to `127.0.0.1`, uses `share=False`, disables Gradio analytics and Hugging Face telemetry, and
   loads no remote fonts. A test checks that starting the app and making a prediction opens no non-local connection.
 - Synthetic labels follow an invented rule: the demo shows how the pipeline works, not that it detects defects.
 - SHAP and LLM text must not be used to decide physical corrective actions.
 
 Possible future work (not done): confidence intervals and repeated splits, calibrated probabilities, a documented
-data card, and a smaller authorised sample to run the historical model end to end.
+data card, and the collection of additional process variables for evaluation.
 
 ## 9. Authors and acknowledgements
 
-Developed by the CTG GT14 team, with equal contribution:
+Developed by the CTG GT14 team.
 
-- Santiago Pereira
-- Martín Rodríguez
-- Lucas A. Martínez
+- **Santiago Pereira Olmeda** · [GitHub](https://github.com/santipereeira)
+- **Martín Rodríguez Penedo** · [GitHub](https://github.com/marrtinpenedo)
+- **Lucas Andrea Martínez Calveiro** · [GitHub](https://github.com/lucasmtnz23)
 
 Artificial Intelligence degree, University of Santiago de Compostela (USC), PIIA 2025/2026. Thanks to CTAG for
-proposing the use case. No licence has been chosen yet; the authors have not agreed on one.
+proposing the use case. A project-wide licence remains a team decision.
