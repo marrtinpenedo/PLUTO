@@ -4,6 +4,10 @@
 """
 EXPERIMENTO 05 - VAE + Discretization + CatBoost
 --------------------------------------------------------------------
+NOTA (portfolio): este script es el pipeline v1 (KBins + OrdinalEncoder, umbral con Recall NOK >= 0.85).
+Los resultados historicos de Exp_05 en evaluation/experiment_results.json son coherentes con el pipeline v2 de
+scripts/export_exp05_model.py (no con este script). Ver docs/portfolio/verification.md.
+
 Cambios:
   - Holdout test separado antes de cualquier transformación.
   - OrdinalEncoder aplicado post-split para evitar fugas.

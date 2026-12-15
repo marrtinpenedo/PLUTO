@@ -15,7 +15,6 @@ Motor: Experimento 05 (VAE + CatBoost) - cargado desde `utils/ml_engine.py`.
 """
 
 import tempfile
-import warnings
 from html import escape
 from pathlib import Path
 
@@ -23,17 +22,14 @@ import gradio as gr
 import numpy as np
 import pandas as pd
 
-from utils.ml_engine  import get_engine
-from utils.explainer  import get_explainer
+from utils.ml_engine import MLEngine
+from utils.explainer import SHAPExplainer
 from utils.llm_client import (
-    LLM_MODEL,
     OllamaStatus,
     build_prompt,
     check_ollama,
     stream_response,
 )
-
-warnings.filterwarnings("ignore")
 
 # ── Configuración de la UI ────────────────────────────────────────────────────
 GROUP_SIZE = 4    # Inputs por fila dentro de un acordeón
@@ -44,8 +40,11 @@ SECTION_SZ = 20   # Variables por sección (acordeón)
 # ══════════════════════════════════════════════════════════════════════════════
 
 CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
-* { font-family: 'Inter', sans-serif !important; box-sizing: border-box; }
+* { box-sizing: border-box; }
+#demo-notice {
+    position: sticky; top: 0; z-index: 20; padding: 10px 16px;
+    background: #19365a; color: #e0f2fe; border: 1px solid #60a5fa; border-radius: 8px;
+}
 
 /* --- Banners ---------------------------------------------------------------- */
 .ok-banner {
@@ -117,6 +116,11 @@ button[class*="secondary"] { background: #1e293b !important; color: #cbd5e1 !imp
 .chatbot .message, .chatbot .bot, .chatbot .user {
     background: #0f172a !important; border: 1px solid #1e2d45 !important;
 }
+/* Burbujas del chat (Gradio 5) legibles sobre el tema oscuro */
+.message-row .message, .message.user, .message.bot, .bubble-wrap .message {
+    background: #0f172a !important; color: #e2e8f0 !important; border: 1px solid #1e2d45 !important;
+}
+.message-row .message * { color: #e2e8f0 !important; }
 /* Contraste texto Markdown: blanco industrial */
 .prose h1, .prose h2, .prose h3, .prose h4,
 .prose p, .prose strong, .prose em, .prose span,
@@ -220,15 +224,13 @@ def _build_manual_row(values: list, eng) -> tuple[dict, str, bool]:
             v = float(val)
         except (TypeError, ValueError):
             errors.append(
-                f"<b>{feat_html}</b>: valor numerico invalido "
-                f"(<code>{escape(str(val))}</code>)."
+                f"<b>{feat_html}</b>: valor numérico inválido."
             )
             continue
 
         if not np.isfinite(v):
             errors.append(
-                f"<b>{feat_html}</b>: el valor debe ser finito "
-                f"(<code>{escape(str(val))}</code>)."
+                f"<b>{feat_html}</b>: el valor debe ser finito."
             )
             continue
 
@@ -255,8 +257,7 @@ def _build_manual_row(values: list, eng) -> tuple[dict, str, bool]:
         text_val = str(val)
         if cats and text_val not in cats:
             errors.append(
-                f"<b>{feat_html}</b>: categoria no reconocida "
-                f"(<code>{escape(text_val)}</code>)."
+                f"<b>{feat_html}</b>: categoría no reconocida."
             )
             continue
 
@@ -269,20 +270,27 @@ def _build_manual_row(values: list, eng) -> tuple[dict, str, bool]:
 # Construcción de la app Gradio
 # ══════════════════════════════════════════════════════════════════════════════
 
-def build_app() -> gr.Blocks:
-    """Construye y devuelve la aplicación Gradio completa."""
+def build_app(
+    eng: MLEngine,
+    *,
+    demo: bool = False,
+    ollama_model: str | None = None,
+    examples: dict[str, dict] | None = None,
+) -> gr.Blocks:
+    """Construye y devuelve la aplicación Gradio completa.
 
-    # ── Carga de artefactos ───────────────────────────────────────────────────
-    eng      = get_engine()
-    explainer= get_explainer(eng)
+    `examples` (solo demo): filas sintéticas por nombre de botón, para rellenar el formulario.
+    """
 
-    ollama_status, ollama_msg = check_ollama(LLM_MODEL)
-    ollama_ok = (ollama_status == OllamaStatus.SERVER_UP)
-    ollama_badge = (
-        '<span style="color:#34d399;font-weight:700;">* Online *</span>'
-        if ollama_ok else
-        '<span style="color:#f87171;font-weight:700;">* Offline *</span>'
-    )
+    explainer = SHAPExplainer(eng)
+    downloads = tempfile.TemporaryDirectory(prefix="pluto-batch-")
+
+    ollama_ok = False
+    ollama_msg = "Activa Ollama con la opción --ollama-model para usar el asistente."
+    if ollama_model:
+        status, ollama_msg = check_ollama(ollama_model)
+        ollama_ok = status == OllamaStatus.SERVER_UP
+    ollama_badge = "Disponible" if ollama_ok else "Inactivo"
 
     # Pre-computar secciones de acordeon (chunks de SECTION_SZ variables)
     orig_feats = eng.orig_feats      # num_cols + cat_cols
@@ -291,21 +299,32 @@ def build_app() -> gr.Blocks:
         for i in range(0, len(orig_feats), SECTION_SZ)
     ]
 
+    header_subtitle = (
+        "Demostración con datos y modelo sintéticos · no usa datos de CTAG"
+        if demo else "Prototipo académico USC · Caso de uso CTAG"
+    )
+
     # ── Tema ──────────────────────────────────────────────────────────────────
     theme = gr.themes.Base(
         primary_hue="blue",
         secondary_hue="slate",
         neutral_hue="slate",
-        font=[gr.themes.GoogleFont("Inter"), "sans-serif"],
+        font=["system-ui", "sans-serif"],
+        font_mono=["monospace"],
     )
 
     # ══════════════════════════════════════════════════════════════════════════
     # Blocks
     # ══════════════════════════════════════════════════════════════════════════
-    with gr.Blocks(theme=theme, css=CSS, title="PLUTO - Inspeccion de Calidad CTAG") as app:
+    with gr.Blocks(
+        theme=theme, css=CSS, title="PLUTO · Prototipo académico",
+        analytics_enabled=False, delete_cache=(3600, 3600),
+    ) as app:
+        if demo:
+            gr.Markdown("**MODO DEMO · Datos y modelo sintéticos**", elem_id="demo-notice")
 
         state_result     = gr.State(value={})
-        file_valid_state = gr.State(value=False)   # True solo cuando hay fichero valido cargado
+        file_valid_state = gr.State(value=demo)    # True con fichero valido cargado (la demo no lo exige)
         batch_raw_state    = gr.State(value=None)  # X_aligned from batch prediction
         batch_selected_idx = gr.State(value=None)  # Selected row index in batch table
 
@@ -318,7 +337,7 @@ def build_app() -> gr.Blocks:
                 PLUTO
               </div>
               <div style="color:#475f7b;font-size:0.875em;margin-top:3px;">
-                Sistema de Inspeccion de Calidad Industrial - CTAG - VAE+CatBoost
+                {header_subtitle}
               </div>
             </div>
             <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
@@ -338,8 +357,8 @@ def build_app() -> gr.Blocks:
               
               <div class="stat-pill">
                 <div style="font-size:0.7em;color:#475f7b;text-transform:uppercase;letter-spacing:1px;">LLM Ollama</div>
-                <div style="font-weight:700;">{ollama_badge}</div>
-                <div style="font-size:0.75em;color:#475f7b;">{LLM_MODEL}</div>
+                <div style="font-weight:700;color:#e2e8f0;">{ollama_badge}</div>
+                <div style="font-size:0.75em;color:#475f7b;">{escape(ollama_model or "Sin configurar")}</div>
               </div>
               
             </div>
@@ -358,7 +377,7 @@ def build_app() -> gr.Blocks:
                 gr.Markdown(
                     f"Introduce las **{len(orig_feats)} variables** de proceso. "
                     "Los campos muestran las medias del conjunto de entrenamiento. "
-                    "O bien carga un **CSV** para autocompletado automatico."
+                    "O bien carga un **CSV o Excel** para autocompletado automatico."
                 )
 
                 # Carga de fichero (CSV o Excel)
@@ -373,13 +392,22 @@ def build_app() -> gr.Blocks:
 
                 range_warnings = gr.HTML(value="", label="")
 
-                with gr.Accordion("Ajuste Manual de Variables", open=False):
+                example_buttons: list[tuple[gr.Button, dict]] = []
+                if demo and examples:
+                    with gr.Row():
+                        for name, example_row in examples.items():
+                            example_buttons.append(
+                                (gr.Button(name, variant="secondary", elem_id=f"example_{len(example_buttons)}"),
+                                 example_row)
+                            )
+
+                with gr.Accordion("Ajuste Manual de Variables", open=demo):
 
                     input_comps: list = []
 
                     for sec_feats in sections:
                         sec_label = f"{sec_feats[0]}  ->  {sec_feats[-1]}"
-                        with gr.Accordion(label=sec_label, open=False):
+                        with gr.Accordion(label=sec_label, open=demo):
                             for row_start in range(0, len(sec_feats), GROUP_SIZE):
                                 row_feats = sec_feats[row_start: row_start + GROUP_SIZE]
                                 with gr.Row():
@@ -485,14 +513,14 @@ def build_app() -> gr.Blocks:
         # CHATBOT
         # ════════════════════════════════════════════════════════════════════
         gr.HTML('<hr class="section-divider">')
-        gr.Markdown("### Asistente IA - Diagnostico y Analisis")
+        gr.Markdown("### Asistente de interpretación")
         gr.Markdown(
             "Pregunta al asistente sobre la inspeccion actual. "
-            "El contexto (veredicto, probabilidad y analisis SHAP) se incluye automaticamente.\n\n"
+            "Se envían la pregunta, la predicción, el umbral y la tabla SHAP seleccionada a Ollama en loopback.\n\n"
             + (
-                f"> **Asistente LLM ({LLM_MODEL}):** activo y listo."
+                "> **Ollama disponible.** La salida generada interpreta la predicción y sus contribuciones."
                 if ollama_ok else
-                f"> **Ollama no detectado.** {ollama_msg}"
+                f"> {ollama_msg}"
             )
         )
 
@@ -501,7 +529,7 @@ def build_app() -> gr.Blocks:
         with gr.Row():
             user_input = gr.Textbox(
                 placeholder=(
-                    "Ej: ¿Por qué esta pieza es NOK? "
+                    "Ej: ¿Qué contribuciones elevaron la puntuación NOK? "
                     "¿Qué variable tiene más peso? "
                 ),
                 label="", lines=2, scale=9,
@@ -547,22 +575,22 @@ def build_app() -> gr.Blocks:
                     html = f"""
                     <div class="ok-banner">
                         <h1>PIEZA OK</h1>
-                        <p class="banner-sub">Pieza CONFORME - P(NOK) = {proba:.2%}</p>
+                        <p class="banner-sub">Predicción del modelo · P(NOK) = {proba:.2%}</p>
                     </div>"""
                 else:
                     html = f"""
                     <div class="nok-banner">
                         <h1>PIEZA NOK</h1>
-                        <p class="banner-sub">Pieza DEFECTUOSA - P(NOK) = {proba:.2%}</p>
+                        <p class="banner-sub">Predicción del modelo · P(NOK) = {proba:.2%}</p>
                     </div>"""
 
                 shap_df = pd.DataFrame(
                     [
                         {
                             "Variable":          name,
-                            "Valor":             round(val, 4) if isinstance(val, (int, float)) else val,
+                            "Valor": round(float(val), 4) if isinstance(val, (int, float, np.number)) else val,
                             "SHAP Neto":         round(sv, 6),
-                            "Direccion":         "DEFECTO" if sv > 0 else "CALIDAD",
+                            "Direccion":         "NOK" if sv > 0 else ("OK" if sv < 0 else "Neutral"),
                         }
                         for name, val, sv in top_k
                     ],
@@ -572,26 +600,31 @@ def build_app() -> gr.Blocks:
                 state = {"label": label, "proba": proba, "top_k": top_k}
                 return validation_html, html, proba, shap_df, state
 
-            except Exception as exc:
+            except Exception:
                 err_html = f"""
                 <div class="pending-banner">
                     <p style="color:#f87171;font-size:1.1em;">Error durante la prediccion</p>
-                    <p style="color:#94a3b8;font-size:0.9em;">{exc}</p>
                 </div>"""
                 return validation_html, err_html, 0.0, pd.DataFrame(), {}
 
         btn_predict.click(
             fn=on_predict,
+            api_name="predict_sample",
             inputs=[file_valid_state, *input_comps],
             outputs=[range_warnings, result_html, result_slider, shap_table, state_result],
             show_progress="full",
         )
 
+        # ── Ejemplos sintéticos (solo demo) ───────────────────────────────
+        for button, example_row in example_buttons:
+            example_values = [example_row[feat] for feat in orig_feats]
+            button.click(fn=lambda values=example_values: values, inputs=[], outputs=input_comps)
+
         # ── Limpiar ───────────────────────────────────────────────────────
         def on_clear():
             defs = _default_values(eng)
-            # False: el operario debe volver a cargar fichero tras limpiar
-            return ("", PENDING_HTML, 0.0, pd.DataFrame(), {}, False, *defs)
+            # Fuera de la demo el operario debe volver a cargar un fichero tras limpiar
+            return ("", PENDING_HTML, 0.0, pd.DataFrame(), {}, demo, *defs)
 
         btn_clear.click(
             fn=on_clear,
@@ -622,11 +655,10 @@ def build_app() -> gr.Blocks:
                     df_csv = pd.read_excel(path, nrows=1)
                 else:
                     df_csv = pd.read_csv(path, nrows=1)
-            except Exception as e:
+            except Exception:
                 err_html = (
                     '<div class="warning-banner" style="border-color:#ef4444;color:#fecaca;">'
                     '<b>Fichero no valido.</b> No se pudo leer el contenido.<br>'
-                    f'<code style="font-size:0.85em;">{escape(str(e))}</code>'
                     '</div>'
                 )
                 return err_html, False, *_defaults
@@ -641,14 +673,14 @@ def build_app() -> gr.Blocks:
                 return err_html, False, *_defaults
 
             # 3. Normalización de cabeceras
-            raw_cols       = {str(c).strip().lower(): str(c).strip() for c in df_csv.columns}
+            raw_cols       = {str(c).strip().casefold(): c for c in df_csv.columns}
             row_data       = df_csv.iloc[0]
             vals: list     = []
             invalid_cols: list = []   # numéricas presentes con valor no parseable
             matched_count  = 0
 
             for feat in eng.orig_feats:  # num_cols + cat_cols
-                feat_clean = feat.strip().lower()
+                feat_clean = feat.strip().casefold()
 
                 if feat_clean in raw_cols:
                     matched_count += 1
@@ -662,14 +694,11 @@ def build_app() -> gr.Blocks:
                             vals.append(parsed)
                         except (ValueError, TypeError):
                             # Columna presente pero con valor inválido → registrar
-                            invalid_cols.append(
-                                f"<b>{escape(feat)}</b> "
-                                f"(valor: <code>{escape(str(val))}</code>)"
-                            )
+                            invalid_cols.append(f"<b>{escape(feat)}</b>")
                             # Placeholder; si hay invalidos el fichero se bloquea
                             vals.append(round(eng.col_stats.get(feat, {}).get("mean", 0.0), 4))
                     else:
-                        vals.append(str(val))
+                        vals.append(None if _is_missing_value(val) else str(val))
                 else:
                     # Columna ausente → imputa silenciosamente (subset valido)
                     if feat in eng.num_cols:
@@ -683,8 +712,7 @@ def build_app() -> gr.Blocks:
                 err_html = (
                     '<div class="warning-banner" style="border-color:#ef4444;color:#fecaca;">'
                     '<b>Fichero no reconocido.</b> Ninguna columna coincide con las '
-                    'variables del modelo. Comprueba que el fichero corresponde a '
-                    'datos de inspeccion CTAG.'
+                    'variables del modelo activo.'
                     '</div>'
                 )
                 return err_html, False, *_defaults
@@ -706,6 +734,7 @@ def build_app() -> gr.Blocks:
 
         csv_upload.change(
             fn=on_csv_upload,
+            api_name="upload_sample",
             inputs=[csv_upload],
             outputs=[range_warnings, file_valid_state, *input_comps],
         )
@@ -732,11 +761,11 @@ def build_app() -> gr.Blocks:
                 path = Path(file_obj.name)
                 ext  = path.suffix.lower()
                 df_raw = pd.read_excel(path) if ext in (".xlsx", ".xls") else pd.read_csv(path)
-            except Exception as e:
+            except Exception:
                 return (
                     f'<div class="warning-banner" style="border-color:#ef4444;color:#fecaca;">'
                     f'<b>Fichero no valido.</b> No se pudo leer el contenido.<br>'
-                    f'<code style="font-size:0.85em;">{escape(str(e))}</code></div>',
+                    '</div>',
                     _empty, None, None,
                 )
 
@@ -748,14 +777,14 @@ def build_app() -> gr.Blocks:
                 )
 
             # 2. Normalizacion de cabeceras
-            raw_cols  = {str(c).strip().lower(): str(c).strip() for c in df_raw.columns}
+            raw_cols  = {str(c).strip().casefold(): c for c in df_raw.columns}
             orig_cols = eng.num_cols + eng.cat_cols
 
-            if not any(f.strip().lower() in raw_cols for f in orig_cols):
+            if not any(f.strip().casefold() in raw_cols for f in orig_cols):
                 return (
                     '<div class="warning-banner" style="border-color:#ef4444;color:#fecaca;">'
                     '<b>Fichero no reconocido.</b> Ninguna columna coincide con las '
-                    'variables del modelo. Comprueba que el fichero es de inspeccion CTAG.</div>',
+                    'variables del modelo activo.</div>',
                     _empty, None, None,
                 )
 
@@ -764,7 +793,7 @@ def build_app() -> gr.Blocks:
             for feat in eng.num_cols:
                 if len(invalid_info) >= 11:
                     break
-                feat_clean = feat.strip().lower()
+                feat_clean = feat.strip().casefold()
                 if feat_clean not in raw_cols:
                     continue
                 for row_idx, val in df_raw[raw_cols[feat_clean]].items():
@@ -776,8 +805,7 @@ def build_app() -> gr.Blocks:
                             raise ValueError()
                     except (ValueError, TypeError):
                         invalid_info.append(
-                            f"Fila {int(row_idx)+1}, columna <b>{escape(feat)}</b>: "
-                            f"<code>{escape(str(val))}</code>"
+                            f"Fila {int(row_idx)+1}, columna <b>{escape(feat)}</b>."
                         )
                         if len(invalid_info) >= 10:
                             invalid_info.append("... (primeros 10 errores)")
@@ -794,7 +822,7 @@ def build_app() -> gr.Blocks:
             # 4. Alinear DataFrame con las 102 variables del motor
             X_aligned = pd.DataFrame(index=range(len(df_raw)))
             for feat in orig_cols:
-                feat_clean = feat.strip().lower()
+                feat_clean = feat.strip().casefold()
                 if feat_clean in raw_cols:
                     X_aligned[feat] = df_raw[raw_cols[feat_clean]].values
                 elif feat in eng.num_cols:
@@ -805,13 +833,11 @@ def build_app() -> gr.Blocks:
 
             # 5. Transformar y predecir el lote completo de una sola vez
             try:
-                df_fe_batch = eng._transform(X_aligned)
-                probas      = eng._model.predict_proba(df_fe_batch)[:, 1]
-                labels      = ["NOK" if p >= eng.threshold else "OK" for p in probas]
-            except Exception as e:
+                labels, probas, _ = eng.predict_batch(X_aligned)
+            except Exception:
                 return (
                     f'<div class="warning-banner" style="border-color:#ef4444;color:#fecaca;">'
-                    f'<b>Error en prediccion:</b> {escape(str(e))}</div>',
+                    '<b>Error durante la predicción del lote.</b></div>',
                     _empty, None, None,
                 )
 
@@ -837,15 +863,16 @@ def build_app() -> gr.Blocks:
 
             # 7. CSV temporal para descarga
             tmp = tempfile.NamedTemporaryFile(
-                mode="w", suffix="_pluto_lote.csv", delete=False, encoding="utf-8"
+                mode="w", suffix="_pluto_lote.csv", dir=downloads.name, delete=False, encoding="utf-8"
             )
-            results_df.to_csv(tmp.name, index=False)
-            tmp.close()
+            with tmp:
+                results_df.to_csv(tmp, index=False)
 
             return status_html, results_df, tmp.name, X_aligned
 
         btn_batch.click(
             fn=on_batch_predict,
+            api_name="predict_batch",
             inputs=[batch_file],
             outputs=[batch_status, batch_table, batch_download, batch_raw_state],
             show_progress="full",
@@ -900,14 +927,14 @@ def build_app() -> gr.Blocks:
                     html = (
                         '<div class="ok-banner">'
                         f'<h1>PIEZA OK</h1>'
-                        f'<p class="banner-sub">Pieza CONFORME - P(NOK) = {proba:.2%}</p>'
+                        f'<p class="banner-sub">Predicción del modelo · P(NOK) = {proba:.2%}</p>'
                         '</div>'
                     )
                 else:
                     html = (
                         '<div class="nok-banner">'
                         f'<h1>PIEZA NOK</h1>'
-                        f'<p class="banner-sub">Pieza DEFECTUOSA - P(NOK) = {proba:.2%}</p>'
+                        f'<p class="banner-sub">Predicción del modelo · P(NOK) = {proba:.2%}</p>'
                         '</div>'
                     )
 
@@ -915,9 +942,9 @@ def build_app() -> gr.Blocks:
                     [
                         {
                             "Variable":  name,
-                            "Valor":     round(val, 4) if isinstance(val, (int, float)) else val,
+                            "Valor": round(float(val), 4) if isinstance(val, (int, float, np.number)) else val,
                             "SHAP Neto": round(sv, 6),
-                            "Direccion": "DEFECTO" if sv > 0 else "CALIDAD",
+                            "Direccion": "NOK" if sv > 0 else ("OK" if sv < 0 else "Neutral"),
                         }
                         for name, val, sv in top_k
                     ],
@@ -947,11 +974,11 @@ def build_app() -> gr.Blocks:
 
                 return ("", html, proba, shap_df, state, [], True, *form_vals)
 
-            except Exception as exc:
+            except Exception:
                 err_html = (
                     '<div class="pending-banner">'
                     f'<p style="color:#f87171;font-size:1.1em;">Error durante la prediccion</p>'
-                    f'<p style="color:#94a3b8;font-size:0.9em;">{exc}</p>'
+                    f''
                     '</div>'
                 )
                 return ("", err_html, 0.0, pd.DataFrame(), {}, [], True, *_defs)
@@ -966,7 +993,7 @@ def build_app() -> gr.Blocks:
 
         # ── Chat ──────────────────────────────────────────────────────────
         def on_chat(user_msg: str, history: list, result: dict):
-            if not user_msg.strip():
+            if not user_msg or not user_msg.strip():
                 yield history, ""
                 return
 
@@ -978,12 +1005,11 @@ def build_app() -> gr.Blocks:
                 yield history + [{"role": "user", "content": user_msg}, {"role": "assistant", "content": reply}], ""
                 return
 
-            status, _ = check_ollama(LLM_MODEL)
+            if ollama_model:
+                status, reply = check_ollama(ollama_model)
+            else:
+                status, reply = None, "Ollama está desactivado para esta sesión."
             if status != OllamaStatus.SERVER_UP:
-                reply = (
-                    f"**Ollama no disponible** en `localhost:11434`.\n\n"
-                    f"Ejecuta:\n```bash\nollama pull {LLM_MODEL}\nollama serve\n```"
-                )
                 yield history + [{"role": "user", "content": user_msg}, {"role": "assistant", "content": reply}], ""
                 return
 
@@ -993,6 +1019,7 @@ def build_app() -> gr.Blocks:
                 eng.threshold,
                 result.get("top_k", []),
                 user_msg,
+                demo=demo,
             )
             
             # Añadimos el mensaje del usuario y un placeholder para el asistente
@@ -1001,12 +1028,13 @@ def build_app() -> gr.Blocks:
                 {"role": "assistant", "content": ""}
             ]
             
-            for partial in stream_response(prompt, model=LLM_MODEL):
+            for partial in stream_response(prompt, model=ollama_model):
                 history[-1]["content"] = partial
                 yield history, ""
 
         btn_send.click(
             fn=on_chat,
+            api_name="ask",
             inputs=[user_input, chatbot, state_result],
             outputs=[chatbot, user_input],
         )

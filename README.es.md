@@ -1,0 +1,176 @@
+# PLUTO — Explainable AI for Industrial Quality Control
+
+[English version](README.md)
+
+PLUTO es un prototipo académico que clasifica piezas industriales como **OK / NOK** a partir de variables de proceso
+y explica cada predicción. Combina un autoencoder variacional (VAE) con un clasificador CatBoost, valores SHAP nativos
+de CatBoost y un LLM local opcional servido con Ollama, todo tras una interfaz Gradio.
+
+Se desarrolló en el Grado en Inteligencia Artificial de la Universidad de Santiago de Compostela (USC) como proyecto
+universitario para un caso de uso de CTAG. **No es un producto industrial validado** y los datos industriales sobre los
+que se construyó no forman parte de la demo incluida en este repositorio.
+
+## 1. Descripción del proyecto
+
+| Pregunta | Respuesta |
+|---|---|
+| Tarea | Clasificación binaria de piezas (OK / NOK) a partir de variables de proceso |
+| Datos | Tabla industrial anonimizada, ~10 000 piezas, 100 variables de entrada, desbalanceada hacia NOK (≈76 % NOK en el hold-out; no se redistribuye) |
+| Modelo | Características del VAE (error de reconstrucción + 12 dimensiones latentes) + CatBoost con categóricas nativas |
+| Explicaciones | SHAP nativo de CatBoost, agregado y mostrado en una tabla |
+| Asistente | LLM local opcional (Ollama) que redacta en lenguaje natural la predicción y la tabla SHAP |
+| Interfaz | Gradio, en `127.0.0.1`, sin enlace público |
+
+## 2. Tecnologías
+
+Python · PyTorch (VAE) · CatBoost (clasificador y SHAP) · pandas · scikit-learn · Gradio · Ollama (opcional).
+
+## 3. Vista previa de la aplicación
+
+> Todo lo siguiente procede de la **demo sintética** (`python main.py --demo`): señales ficticias, un modelo diminuto
+> entrenado al arrancar y ningún dato industrial. Sus probabilidades no dicen nada sobre los experimentos históricos.
+
+| Predicción OK | Predicción NOK |
+|---|---|
+| ![Demo sintética, OK](docs/assets/demo-ok.png) | ![Demo sintética, NOK](docs/assets/demo-nok.png) |
+
+El asistente es opcional. Sin Ollama la aplicación sigue funcionando y lo indica:
+
+![Asistente sin Ollama](docs/assets/demo-assistant-unavailable.png)
+
+Hay una grabación breve en [`docs/assets/demo-walkthrough.webm`](docs/assets/demo-walkthrough.webm). Las capturas se
+generaron con [`scripts/capture_demo_screenshots.py`](scripts/capture_demo_screenshots.py). Ninguna muestra una
+respuesta real de un LLM: Ollama no estaba instalado en la máquina usada para prepararlas.
+
+## 4. Arquitectura
+
+```mermaid
+flowchart LR
+    A[Variables de proceso<br/>CSV / Excel / formulario] --> B[Validación e imputación]
+    B --> C[Scaler + encoder VAE<br/>error + características latentes]
+    C --> D[Clasificador CatBoost<br/>P&#40;NOK&#41;]
+    D --> E{P&#40;NOK&#41; ≥ umbral}
+    E -->|sí| F[NOK]
+    E -->|no| G[OK]
+    D --> H[SHAP nativo de CatBoost]
+    H --> I[Tabla de contribuciones principales]
+    F --> J[Interfaz Gradio]
+    G --> J
+    I --> J
+    I -.opcional.-> K[LLM local con Ollama<br/>127.0.0.1:11434]
+    K -.texto.-> J
+```
+
+| Módulo | Función |
+|---|---|
+| [`app/ui.py`](app/ui.py) | Interfaz Gradio: formulario, carga de ficheros, predicción por lotes, asistente |
+| [`utils/ml_engine.py`](utils/ml_engine.py) | Pipeline de características (imputación, escalado, VAE) y predicción |
+| [`utils/explainer.py`](utils/explainer.py) | SHAP de CatBoost, agregación y selección de las contribuciones principales |
+| [`utils/llm_client.py`](utils/llm_client.py) | Construcción del prompt y cliente en streaming para un servidor Ollama local |
+| [`utils/demo.py`](utils/demo.py) | Generador de datos ficticios y modelo de demo pequeño y reproducible |
+| [`scripts/export_exp05_model.py`](scripts/export_exp05_model.py) | Entrenamiento/exportación del experimento seleccionado (requiere el dataset autorizado) |
+| [`research/`](research) | Los once experimentos, notebooks y resultados históricos |
+
+## 5. Resultados experimentales
+
+Se compararon once enfoques sobre la misma partición estratificada 80/20 (valores históricos en
+[`research/evaluation/experiment_results.json`](research/evaluation/experiment_results.json)). **Se seleccionó Exp_05,
+VAE + CatBoost, por tener el mayor Recall de la clase OK**, el criterio priorizado en el proyecto.
+
+![Comparación de los once experimentos](docs/assets/experiment_comparison.png)
+
+| Métrica (Exp_05, histórica) | Valor |
+|---|---:|
+| F1 weighted | 0.67 |
+| F1 macro | 0.57 |
+| F1 OK | 0.36 |
+| F1 NOK | 0.77 |
+| Recall OK | 0.39 |
+| Recall NOK | 0.76 |
+
+Son resultados modestos y conviene leerlos así:
+
+- La clase OK es la minoritaria, por lo que sus métricas son las más difíciles. Exp_05 cede recall NOK a cambio de recall OK;
+  modelos con mayor F1 weighted (p. ej. Exp_06, 0.71) no se eligieron porque su Recall OK es menor.
+- El F1 macro de los once experimentos se mantiene entre 0.51 y 0.58 con enfoques muy distintos. Una hipótesis coherente
+  con ello es que las variables disponibles aportan información limitada sobre el objetivo; el repositorio no contiene
+  el análisis que lo confirmaría y nada de esto atribuye responsabilidad al proveedor de los datos.
+- El hold-out tiene 1 999 piezas y no se calcularon intervalos de confianza.
+
+> **Aviso de versiones.** Las cifras históricas de Exp_05 son coherentes con el pipeline *v2* de
+> `scripts/export_exp05_model.py` (categóricas nativas, pesos de clase balanceados, umbral elegido por F1 macro
+> out-of-fold). Al reejecutar ese script en un entorno nuevo se obtuvo Recall OK 0.36, F1 OK 0.35, F1 macro 0.57 y
+> ROC-AUC 0.62: cercano, pero no idéntico. El script antiguo `research/models/experiment_05_ultimate_vae_fe.py` es otro
+> pipeline (v1) y da Recall OK 0.28. Detalles en [`docs/portfolio/verification.md`](docs/portfolio/verification.md).
+
+## 6. Explicabilidad e integración con el LLM
+
+PLUTO mantiene separadas cuatro cosas:
+
+1. **Predicción del clasificador**: P(NOK) y la decisión OK/NOK (NOK si P(NOK) alcanza el umbral del modelo).
+2. **Contribuciones de las características**: valores SHAP de CatBoost. Describen cómo el *modelo* llegó a su puntuación:
+   positivo empuja hacia NOK, negativo hacia OK. El error de reconstrucción y las dimensiones latentes del VAE son
+   características calculadas, no sensores.
+3. **Interpretación en lenguaje natural**: un LLM local opcional recibe la predicción, el umbral que usa realmente el
+   clasificador y la tabla SHAP seleccionada, y los reformula. Puede equivocarse y no tiene acceso al proceso.
+4. **Causalidad física de los defectos**: *no* puede determinarse con estas herramientas. SHAP no es causal y el asistente
+   es un generador de texto, no un agente autónomo ni un sistema de análisis de causa raíz.
+
+Ollama es opcional (`--ollama-model <modelo instalado>`), solo habla con `127.0.0.1:11434`, rechaza modelos alojados en
+la nube y, si falta el servidor o el modelo, muestra un mensaje sencillo.
+
+## 7. Puesta en marcha
+
+Requisitos: Python 3.11 (única versión probada; 3.10–3.12 son el objetivo declarado). PyTorch es la dependencia más grande.
+
+```bash
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-app.txt                    # PyTorch CPU: añade --extra-index-url https://download.pytorch.org/whl/cpu
+python main.py --demo                                  # http://127.0.0.1:7860
+```
+
+La demo entrena en unos segundos un modelo muy pequeño con datos ficticios y permite cargar un ejemplo OK o NOK e inspeccionar
+la predicción y la tabla SHAP. Para probar el asistente:
+
+```bash
+ollama pull <modelo>                                   # el que elijas
+python main.py --demo --ollama-model <modelo>
+```
+
+Otras opciones:
+
+```bash
+python -m utils.demo ./demo-inputs                     # CSV ficticios para los paneles de carga / lotes
+python main.py --model ruta/al/artefacto.pkl           # artefacto v2 autorizado y de confianza (ver abajo)
+pip install pytest && pytest                           # pruebas (aprox. un minuto)
+```
+
+`--model` carga un fichero joblib, que puede ejecutar código arbitrario: usa solo artefactos generados por ti o de una
+fuente de confianza. La demo pública no depende de ningún archivo de modelo preentrenado. Entrenar el pipeline histórico requiere el
+dataset autorizado (`python scripts/export_exp05_model.py --data <fichero> --output <pkl>`, dependencias en
+`requirements-train.txt`). `requirements.txt` recoge el conjunto más amplio de los experimentos de investigación.
+
+## 8. Limitaciones y privacidad de los datos
+
+- Prototipo académico; no se validó en producción y las métricas anteriores son modestas.
+- El dataset histórico, los CSV derivados, los notebooks, los artefactos entrenados y los documentos del proyecto proceden de
+  un caso de uso industrial. **No se ha confirmado su redistribución**, por lo que la demo pública usa solo datos ficticios.
+  Ver [`docs/portfolio/privacy-and-permissions.md`](docs/portfolio/privacy-and-permissions.md) (en inglés).
+- La aplicación escucha en `127.0.0.1`, usa `share=False`, desactiva la analítica de Gradio y la telemetría de Hugging Face y
+  no carga fuentes remotas. Una prueba comprueba que arrancar la app y predecir no abre conexiones no locales.
+- Las etiquetas sintéticas siguen una regla inventada: la demo muestra cómo funciona el pipeline, no que detecte defectos.
+- Ni SHAP ni el texto del LLM deben usarse para decidir acciones correctivas físicas.
+
+Trabajo futuro (no realizado): intervalos de confianza y particiones repetidas, probabilidades calibradas, una ficha del dataset
+y una muestra pequeña autorizada para ejecutar el modelo histórico de extremo a extremo.
+
+## 9. Autores y agradecimientos
+
+Desarrollado por el equipo CTG GT14, con contribución equivalente:
+
+- Santiago Pereira
+- Martín Rodríguez
+- Lucas A. Martínez
+
+Grado en Inteligencia Artificial, Universidad de Santiago de Compostela (USC), PIIA 2025/2026. Gracias a CTAG por proponer el
+caso de uso. Todavía no se ha elegido licencia; los autores no han acordado ninguna.
