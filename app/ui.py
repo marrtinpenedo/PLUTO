@@ -69,8 +69,8 @@ CSS = """
     background: #1e293b; border: 2px dashed #3f4f63;
     border-radius: 16px; padding: 32px 24px; text-align: center;
 }
-.pending-banner h1 { color: #64748b; font-size: 2em; margin: 0; }
-.banner-sub { color: #a3afc0; margin: 10px 0 0; font-size: 1.05em; }
+.pending-banner h1 { color: #cbd5e1; font-size: 2em; margin: 0; }
+.banner-sub { color: #e2e8f0; margin: 10px 0 0; font-size: 1.05em; }
 .warning-banner {
     background: #1c1a07; border: 1px solid #ca8a04;
     border-radius: 10px; padding: 12px 18px; margin-top: 8px;
@@ -97,42 +97,12 @@ CSS = """
 /* --- Separador -------------------------------------------------------------- */
 .section-divider { border: 0; border-top: 1px solid #1e2d42; margin: 28px 0; }
 
-/* --- Gradio overrides ------------------------------------------------------- */
-.gradio-container { max-width: 1500px !important; }
-button.primary { font-weight: 700 !important; letter-spacing: 0.3px; }
-body, .gradio-container { background: #0c1629 !important; color: #cbd5e1 !important; }
-.block, .form, .panel, .wrap { background: #111c30 !important; border-color: #1e2d45 !important; }
-label, .label-wrap span { color: #94a3b8 !important; font-size: 0.82em !important; }
-input, select, textarea, .wrap input {
-    background: #0c1629 !important; border-color: #243552 !important; color: #e2e8f0 !important;
-}
-input:focus, select:focus, textarea:focus { border-color: #3b82f6 !important; outline: none !important; }
-button[class*="primary"] { background: #2563eb !important; border-color: #3b82f6 !important; color: white !important; }
-button[class*="primary"]:hover { background: #1d4ed8 !important; }
-button[class*="secondary"] { background: #1e293b !important; color: #cbd5e1 !important; }
-.accordion-header, details summary { background: #162032 !important; color: #7dd3fc !important; }
-.chatbot, .message-wrap { background: #111c30 !important; }
-/* Componentes chatbot y codigo sin fondo blanco */
-.chatbot .message, .chatbot .bot, .chatbot .user {
-    background: #0f172a !important; border: 1px solid #1e2d45 !important;
-}
-/* Burbujas del chat (Gradio 5) legibles sobre el tema oscuro */
-.message-row .message, .message.user, .message.bot, .bubble-wrap .message {
-    background: #0f172a !important; color: #e2e8f0 !important; border: 1px solid #1e2d45 !important;
-}
-.message-row .message * { color: #e2e8f0 !important; }
-/* Contraste texto Markdown: blanco industrial */
-.prose h1, .prose h2, .prose h3, .prose h4,
-.prose p, .prose strong, .prose em, .prose span,
-.prose li, .prose ul, .prose ol {
-    color: #f8fafc !important;
-}
-/* Bloques de codigo integrados al tema oscuro */
-.prose pre, .prose code {
-    background-color: #0f172a !important;
-    color: #e2e8f0 !important;
-    border: 1px solid #334155 !important;
-}
+/* Keep component colours on Gradio's native light and dark tokens. */
+.gradio-container { max-width: 1680px !important; }
+#pluto-header .header-meta { color: #b7c8e3; }
+#shap-table th, #batch-table th { white-space: normal; }
+#shap-table td, #batch-table td { overflow-wrap: anywhere; }
+#chatbot .message { overflow-wrap: anywhere; }
 """
 
 PENDING_HTML = """
@@ -311,6 +281,39 @@ def build_app(
         neutral_hue="slate",
         font=["system-ui", "sans-serif"],
         font_mono=["monospace"],
+    ).set(
+        body_background_fill_dark="#0c1629",
+        body_text_color_dark="#e2e8f0",
+        body_text_color_subdued_dark="#b7c8e3",
+        background_fill_primary_dark="#111c30",
+        background_fill_secondary_dark="#16243a",
+        block_background_fill_dark="#111c30",
+        block_border_color_dark="#30425f",
+        block_info_text_color_dark="#b7c8e3",
+        block_label_text_color_dark="#b7c8e3",
+        block_title_text_color_dark="#e2e8f0",
+        border_color_primary_dark="#30425f",
+        panel_background_fill_dark="#16243a",
+        panel_border_color_dark="#30425f",
+        input_background_fill_dark="#0d182a",
+        input_border_color_dark="#30425f",
+        input_border_color_focus_dark="#7dd3fc",
+        input_placeholder_color_dark="#b7c8e3",
+        table_even_background_fill_dark="#111c30",
+        table_odd_background_fill_dark="#16243a",
+        table_border_color_dark="#30425f",
+        table_text_color_dark="#e2e8f0",
+        color_accent_soft_dark="#19365a",
+        link_text_color_dark="#7dd3fc",
+        code_background_fill_dark="#0d182a",
+        button_primary_background_fill_dark="#2459c8",
+        button_primary_background_fill_hover_dark="#1e48a5",
+        button_primary_border_color_dark="#5e8ff2",
+        button_primary_text_color_dark="#ffffff",
+        button_secondary_background_fill_dark="#203451",
+        button_secondary_background_fill_hover_dark="#2a4468",
+        button_secondary_border_color_dark="#47658e",
+        button_secondary_text_color_dark="#e2e8f0",
     )
 
     # ══════════════════════════════════════════════════════════════════════════
@@ -336,7 +339,7 @@ def build_app(
               <div style="font-size:2.2em;font-weight:900;color:#7dd3fc;letter-spacing:-1px;">
                 PLUTO
               </div>
-              <div style="color:#475f7b;font-size:0.875em;margin-top:3px;">
+              <div class="header-meta" style="font-size:0.875em;margin-top:3px;">
                 {header_subtitle}
               </div>
             </div>
@@ -344,21 +347,20 @@ def build_app(
               
               <!-- CAJA 1 MODIFICADA -->
               <div class="stat-pill">
-                <div style="font-size:0.7em;color:#475f7b;text-transform:uppercase;letter-spacing:1px;">Modelo</div>
+                <div class="header-meta" style="font-size:0.7em;text-transform:uppercase;letter-spacing:1px;">Modelo</div>
                 <div style="color:#e2e8f0;font-weight:700;font-size:1.1em;">VAE + CatBoost</div>
-                <div style="font-size:0.75em;color:#475f7b;">&nbsp;</div>
               </div>
               
               <div class="stat-pill">
-                <div style="font-size:0.7em;color:#475f7b;text-transform:uppercase;letter-spacing:1px;">Variables</div>
+                <div class="header-meta" style="font-size:0.7em;text-transform:uppercase;letter-spacing:1px;">Variables</div>
                 <div style="color:#e2e8f0;font-weight:700;font-size:1.1em;">{len(eng.num_cols) + len(eng.cat_cols)}</div>
-                <div style="font-size:0.75em;color:#475f7b;">{len(eng.num_cols)} num - {len(eng.cat_cols)} cat</div>
+                <div class="header-meta" style="font-size:0.75em;">{len(eng.num_cols)} num - {len(eng.cat_cols)} cat</div>
               </div>
               
               <div class="stat-pill">
-                <div style="font-size:0.7em;color:#475f7b;text-transform:uppercase;letter-spacing:1px;">LLM Ollama</div>
+                <div class="header-meta" style="font-size:0.7em;text-transform:uppercase;letter-spacing:1px;">LLM Ollama</div>
                 <div style="font-weight:700;color:#e2e8f0;">{ollama_badge}</div>
-                <div style="font-size:0.75em;color:#475f7b;">{escape(ollama_model or "Sin configurar")}</div>
+                <div class="header-meta" style="font-size:0.75em;">{escape(ollama_model or "Sin configurar")}</div>
               </div>
               
             </div>
@@ -372,7 +374,7 @@ def build_app(
         with gr.Row(equal_height=False):
 
             # ── Columna izquierda: Formulario ─────────────────────────────
-            with gr.Column(scale=6, min_width=400):
+            with gr.Column(scale=5, min_width=400):
                 gr.Markdown("### Variables de Proceso")
                 gr.Markdown(
                     f"Introduce las **{len(orig_feats)} variables** de proceso. "
@@ -450,7 +452,7 @@ def build_app(
                     )
 
             # ── Columna derecha: Resultados ───────────────────────────────
-            with gr.Column(scale=4, min_width=340):
+            with gr.Column(scale=5, min_width=400):
                 gr.Markdown("### Resultado de Inspeccion")
 
                 result_html = gr.HTML(value=PENDING_HTML)
@@ -470,7 +472,7 @@ def build_app(
                     "las características del VAE se calculan a partir de las entradas numéricas.\n\n"
                     "_SHAP (+) empuja a NOK - SHAP (-) empuja a OK_"
                 )
-                shap_table = gr.DataFrame(value=None, label="", interactive=False)
+                shap_table = gr.DataFrame(value=None, label="", interactive=False, wrap=True, elem_id="shap-table")
 
         # ════════════════════════════════════════════════════════════════════
         # PREDICCION POR LOTES
@@ -501,7 +503,9 @@ def build_app(
             )
 
         batch_status   = gr.HTML(value="", label="")
-        batch_table    = gr.DataFrame(value=None, label="Resultados del lote", interactive=False)
+        batch_table    = gr.DataFrame(
+            value=None, label="Resultados del lote", interactive=False, wrap=True, elem_id="batch-table",
+        )
         batch_download = gr.File(label="Descargar resultados (CSV)", interactive=False, elem_id="batch_download")
         batch_selected_html = gr.HTML(value="")
         btn_batch_detail = gr.Button(
@@ -516,32 +520,36 @@ def build_app(
         # CHATBOT
         # ════════════════════════════════════════════════════════════════════
         gr.HTML('<hr class="section-divider">')
-        gr.Markdown("### Asistente de interpretación")
-        gr.Markdown(
-            "Pregunta al asistente sobre la inspeccion actual. "
-            "Se envían la pregunta, la predicción, el umbral y la tabla SHAP seleccionada a Ollama en loopback.\n\n"
-            + (
-                "> **Ollama disponible.** La salida generada interpreta la predicción y sus contribuciones."
-                if ollama_ok else
-                f"> {ollama_msg}"
+        with gr.Column(elem_id="assistant-panel"):
+            gr.Markdown(
+                "### Asistente de interpretación" + (" · demo sintética" if demo else ""),
+                elem_id="assistant-heading",
             )
-        )
+            gr.Markdown(
+                "Pregunta al asistente sobre la inspeccion actual. "
+                "Se envían la pregunta, la predicción, el umbral y la tabla SHAP seleccionada a Ollama en loopback.\n\n"
+                + (
+                    "> **Ollama disponible.** La salida generada interpreta la predicción y sus contribuciones."
+                    if ollama_ok else
+                    f"> {ollama_msg}"
+                )
+            )
 
-        chatbot = gr.Chatbot(label="", height=420, elem_id="chatbot", type="messages")
+            chatbot = gr.Chatbot(label="", height=420, elem_id="chatbot", type="messages")
 
-        with gr.Row():
-            user_input = gr.Textbox(
-                placeholder=(
-                    "Ej: ¿Qué contribuciones elevaron la puntuación NOK? "
-                    "¿Qué variable tiene más peso? "
-                ),
-                label="", lines=2, scale=9,
-                show_label=False, elem_id="chat_input",
-            )
-            btn_send = gr.Button(
-                "Enviar ->", variant="primary",
-                scale=1, min_width=100, elem_id="btn_send",
-            )
+            with gr.Row():
+                user_input = gr.Textbox(
+                    placeholder=(
+                        "Ej: ¿Qué contribuciones elevaron la puntuación NOK? "
+                        "¿Qué variable tiene más peso? "
+                    ),
+                    label="", lines=2, scale=9,
+                    show_label=False, elem_id="chat_input",
+                )
+                btn_send = gr.Button(
+                    "Enviar ->", variant="primary",
+                    scale=1, min_width=100, elem_id="btn_send",
+                )
 
         # ════════════════════════════════════════════════════════════════════
         # MANEJADORES DE EVENTOS

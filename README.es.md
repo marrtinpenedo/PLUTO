@@ -27,38 +27,55 @@ Python · PyTorch (VAE) · CatBoost (clasificador y SHAP) · pandas · scikit-le
 
 ## 3. Vista previa de la aplicación
 
-> Todo lo siguiente procede de la **demo sintética** (`python main.py --demo`): señales ficticias, un modelo diminuto
-> entrenado al arrancar y ningún dato industrial. Sus probabilidades no dicen nada sobre los experimentos históricos.
+Las siguientes capturas muestran la aplicación industrial original con los datos anonimizados autorizados para el proyecto.
+Son distintas de la demo sintética opcional descrita más abajo.
 
-| Predicción OK | Predicción NOK |
-|---|---|
-| ![Demo sintética, OK](docs/assets/demo-ok.png) | ![Demo sintética, NOK](docs/assets/demo-nok.png) |
+### Predicción industrial · NOK
 
-El asistente es opcional. Sin Ollama la aplicación sigue funcionando y lo indica:
+![Aplicación industrial original de PLUTO con una predicción NOK y contribuciones SHAP de CatBoost](docs/assets/industrial-nok.webp)
 
-![Asistente sin Ollama](docs/assets/demo-assistant-unavailable.png)
+### Predicción por lotes
 
-Hay una grabación breve en [`docs/assets/demo-walkthrough.webm`](docs/assets/demo-walkthrough.webm). Las capturas se
-generaron con [`scripts/capture_demo_screenshots.py`](scripts/capture_demo_screenshots.py). Ninguna muestra una
-respuesta real de un LLM: Ollama no estaba instalado en la máquina usada para prepararlas.
+![Aplicación industrial original de PLUTO mostrando predicciones por lotes](docs/assets/industrial-batch.webp)
+
+Al seleccionar una fila del lote se abre el detalle de esa pieza concreta. PLUTO calcula y muestra sus contribuciones
+SHAP; el asistente puede responder preguntas sobre esa misma pieza y su predicción.
+
+### Pieza seleccionada · detalle de predicción y SHAP
+
+![Vista de detalle de una pieza industrial seleccionada, con su predicción y contribuciones SHAP](docs/assets/industrial-batch-detail.webp)
+
+### Asistente · interpretación de la pieza seleccionada
+
+![Asistente de PLUTO interpretando la predicción y las contribuciones SHAP de una pieza industrial](docs/assets/industrial-assistant.png)
+
+[Vídeo de la aplicación original, con procesamiento por lotes y asistente](doc/AVP3/Dise%C3%B1o%20sin%20t%C3%ADtulo.mp4) · [Vídeo de la demo sintética reproducible](docs/assets/demo-walkthrough.webm)
+
+La demo sintética sigue disponible como alternativa independiente. Genera un modelo pequeño con datos ficticios y no
+utiliza el modelo industrial ni evalúa su rendimiento: [ejemplo NOK sintético](docs/assets/demo-nok.png) ·
+[ejemplo OK sintético](docs/assets/demo-ok.png).
 
 ## 4. Arquitectura
 
 ```mermaid
-flowchart LR
-    A[Variables de proceso<br/>CSV / Excel / formulario] --> B[Validación e imputación]
-    B --> C[Scaler + encoder VAE<br/>error + características latentes]
-    C --> D[Clasificador CatBoost<br/>P&#40;NOK&#41;]
-    D --> E{P&#40;NOK&#41; ≥ umbral}
-    E -->|sí| F[NOK]
-    E -->|no| G[OK]
-    D --> H[SHAP nativo de CatBoost]
-    H --> I[Tabla de contribuciones principales]
-    F --> J[Interfaz Gradio]
-    G --> J
-    I --> J
-    I -.opcional.-> K[LLM local con Ollama<br/>127.0.0.1:11434]
-    K -.texto.-> J
+%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 35}}}%%
+flowchart TD
+    Input["Variables de proceso · CSV, Excel o formulario"] --> Validate["Gradio · validación y valores por defecto"]
+    Validate --> Numeric["Numéricas · imputación y estandarización"]
+    Validate --> Category["Categóricas · imputación y conversión a texto"]
+    Numeric --> VAE["VAE · medias latentes y error de reconstrucción"]
+    Numeric --> Features["Entradas a CatBoost · variables originales y del VAE"]
+    Category --> Features
+    VAE --> Features
+    Features --> Model["CatBoost · P(NOK)"]
+    Model --> Decision["Decisión · NOK si P(NOK) ≥ umbral, OK en otro caso"]
+    Model --> SHAP["SHAP nativo de CatBoost · contribuciones seleccionadas"]
+    Decision --> Result["Gradio · predicción y tabla SHAP"]
+    SHAP --> Result
+    Result --> Context["Contexto del LLM · predicción, umbral y contribuciones"]
+    Question["Gradio · pregunta del usuario"] --> Context
+    Context --> Ollama["Ollama local · interpretación opcional"]
+    Ollama --> Answer["Gradio · respuesta en lenguaje natural"]
 ```
 
 | Módulo | Función |
@@ -127,11 +144,52 @@ Requisitos: Python 3.11 (única versión probada; 3.10–3.12 son el objetivo de
 ```bash
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-app.txt                    # PyTorch CPU: añade --extra-index-url https://download.pytorch.org/whl/cpu
-python main.py --demo                                  # http://127.0.0.1:7860
 ```
 
+### Ejecutar el modelo industrial original
+
+El repositorio incluye el artefacto autorizado Exp_05 v2 y los datos anonimizados del proyecto. Este comando arranca la
+aplicación original sin volver a entrenar. La app escucha en `127.0.0.1` y no crea un enlace público de Gradio.
+
+```bash
+python main.py --model models/exp05_vae_catboost_v2.pkl
+```
+
+En `http://127.0.0.1:7860/?__theme=dark`, prueba estos ejemplos de entrada derivados de los datasets anonimizados autorizados:
+
+- [Una pieza OK de v2](data/prueba/pieza_ok.csv) y [una pieza NOK de v2](data/prueba/pieza_nok.csv).
+- [Lote de cinco piezas de v1](data/prueba/lote_5_piezas.csv), con predicciones de ambas clases.
+- Se conserva sin cambios el archivo preexistente [`data_basic_10k.csv`](data/prueba/data_basic_10k.csv).
+
+Para procesar un lote, selecciona una fila del resultado y pulsa **Ver Detalle de Pieza**. En el panel individual aparecen
+su predicción y sus contribuciones SHAP; allí puedes preguntar al asistente por esa pieza seleccionada. Los nuevos CSV
+conservan los valores de origen sin escalarlos y excluyen la variable objetivo y las columnas que no usa el modelo. Son
+demostraciones funcionales, no un conjunto de evaluación independiente. Consulta la procedencia y la selección de filas
+en [`data/prueba/README.md`](data/prueba/README.md). También puedes usar otros CSV o Excel con columnas reconocidas por el
+modelo; se ignoran las adicionales y las entradas que falten reciben valores por defecto.
+
+Para activar el asistente local, usa dos terminales. Ollama sirve el modelo en loopback; PLUTO le envía el contexto de la
+predicción actual y sus contribuciones SHAP. `qwen2.5:3b` es un ejemplo probado. La primera descarga requiere conexión;
+la inferencia se ejecuta localmente.
+
+**Terminal 1 — servidor Ollama**
+
+```bash
+OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve
+```
+
+**Terminal 2 — instala el modelo si hace falta y arranca PLUTO**
+
+```bash
+ollama list
+ollama pull qwen2.5:3b                              # solo si aún no está instalado
+python main.py --model models/exp05_vae_catboost_v2.pkl --ollama-model qwen2.5:3b
+```
+
+### Alternativa sintética
+
 La demo entrena en unos segundos un modelo muy pequeño con datos ficticios y permite cargar un ejemplo OK o NOK e inspeccionar
-la predicción y la tabla SHAP. Para probar el asistente:
+la predicción y la tabla SHAP. Para probar su asistente opcional:
 
 ```bash
 ollama pull <modelo>                                   # el que elijas
@@ -142,7 +200,6 @@ Otras opciones:
 
 ```bash
 python -m utils.demo ./demo-inputs                     # CSV ficticios para los paneles de carga / lotes
-python main.py --model ruta/al/artefacto.pkl           # artefacto v2 autorizado y de confianza (ver abajo)
 pip install pytest && pytest                           # pruebas (aprox. un minuto)
 ```
 
@@ -154,8 +211,8 @@ dataset autorizado (`python scripts/export_exp05_model.py --data <fichero> --out
 ## 8. Limitaciones y privacidad de los datos
 
 - Prototipo académico; no se validó en producción y las métricas anteriores son modestas.
-- CTAG autorizó la inclusión pública del dataset original anonimizado en [`data/raw/`](data/raw/).
-  El informe recoge el alcance de la autorización y las decisiones pendientes sobre los materiales históricos.
+- CTAG autorizó la inclusión pública del dataset original anonimizado en [`data/raw/`](data/raw/), los resultados
+  derivados, los modelos entrenados y la documentación técnica. Los autores también aprobaron la publicación en sus portfolios.
   [Informe de privacidad, licencias y permisos (en inglés)](docs/portfolio/privacy-and-permissions.md)
 - La aplicación escucha en `127.0.0.1`, usa `share=False`, desactiva la analítica de Gradio y la telemetría de Hugging Face y
   no carga fuentes remotas. Una prueba comprueba que arrancar la app y predecir no abre conexiones no locales.
