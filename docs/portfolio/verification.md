@@ -103,12 +103,25 @@ advertised that commit before work began.
   readable SHAP columns. The demo threshold is 0.50. The displayed P(NOK) values were 40.39% (OK) and 98.99% (NOK).
   The NOK table showed the largest positive contributions from `signal_a` (+2.737686), `signal_b` (+0.886691)
   and VAE latent dimension 0 (+0.506081).
-- Ollama generated a real response with `qwen2.5:1.5b`. The scores and threshold matched the demo, but the
-  response incorrectly described SHAP as causal and speculated about the physical meaning of a latent feature.
-  The new captures and recording from this run were kept out of this PR. The published demo assets remain
-  available for comparison while the author prepares new captures.
+- Ollama generated a real response with `qwen2.5:1.5b` during the earlier synthetic capture attempt. It incorrectly
+  described SHAP as causal and speculated about the physical meaning of a latent feature, so that assistant capture
+  and recording were not published. The industrial application screenshots now in the README were supplied by the team.
 - Both READMEs link to the original recording and the synthetic walkthrough. The historical benchmark JSON,
   figure, dataset, application inference and model code retain their published content.
+- The four original-application screenshots in `docs/assets/industrial-*` were copied without conversion from the
+  project team's supplied images. SHA-256 checksums matched each source file; the images show the NOK prediction,
+  batch results, selected-part detail, and assistant interaction. README instructions point to the versioned Exp_05
+  v2 artifact and the existing input example / authorised workbook; no model training or inference was performed
+  as part of this documentation update.
+- The three new `data/prueba/` CSVs were derived from the authorised v1/v2 workbooks using unscaled source values and
+  only model input columns. The versioned `exp05_vae_catboost_v2.pkl` predicted the specified v2 OK example as OK, the
+  selected v2 example as NOK, and both classes in the five-row v1 batch. Its fifth-row application flow was exercised
+  through the Gradio batch, row-selection and detail callbacks: five results were returned, one row was selected, and
+  native CatBoost SHAP plus the prediction context for the chatbot were produced. This is a functional demonstration,
+  not an independent evaluation.
+- Ollama could not be contacted from this execution environment because local TCP sockets are blocked. The chatbot
+  callback returned its normal unavailable message, and the constructed LLM context was checked against the selected
+  row's prediction, current model threshold and SHAP contributions. No new LLM answer was generated for this batch.
 
 ### Local capture
 
