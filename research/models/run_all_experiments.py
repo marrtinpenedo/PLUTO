@@ -136,7 +136,7 @@ if __name__ == '__main__':
         print(f"\n  >> Exp {exp_id} result: {metrics}")
 
     # Save results
-    output_path = os.path.join(SCRIPT_DIR, '..', '..', 'experiment_results.json')
+    output_path = os.path.join(SCRIPT_DIR, '..', 'evaluation', 'experiment_results.json')
     with open(output_path, 'w') as f:
         json.dump(all_results, f, indent=2)
 

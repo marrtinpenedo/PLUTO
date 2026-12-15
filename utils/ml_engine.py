@@ -1,5 +1,4 @@
 import io
-import warnings
 from pathlib import Path
 from typing import Optional, Union
 
@@ -9,12 +8,9 @@ import joblib
 import torch
 import torch.nn as nn
 
-warnings.filterwarnings("ignore")
-
 # ── Ruta del modelo (pathlib) ─────────────────────────────────────────────────
 BASE_DIR     = Path(__file__).resolve().parent.parent
 MODEL_PATH   = BASE_DIR / "models" / "exp05_vae_catboost_v2.pkl" # Actualizado al v2
-TRAIN_SCRIPT = BASE_DIR / "scripts" / "export_exp05_model_v2.py"
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -61,6 +57,7 @@ class MLEngine:
     NO usa OrdinalEncoder ni KBins. Pasa categóricas como strings.
     """
     def __init__(self, model_path: Path = MODEL_PATH):
+        self._deterministic_vae = False
         self._model_path = model_path
         self._device     = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self._load()
@@ -72,30 +69,36 @@ class MLEngine:
             )
 
         print(f"[ml_engine] Cargando {self._model_path.name} ...")
+        # Only call this entry point for a trusted, authorized artifact.
         pkl = joblib.load(self._model_path)
+        vae = VAE(input_dim=int(pkl["vae_input_dim"]), latent_dim=int(pkl["latent_dim"]))
+        buf = io.BytesIO(pkl["vae_bytes"])
+        vae.load_state_dict(torch.load(buf, map_location=self._device, weights_only=True))
+        self._configure(pkl, vae)
+        print(f"[ml_engine] OK Cargado | threshold={self.threshold:.4f} | features={len(self.all_feats)}")
 
-        # 1. Cargar artefactos (eliminados oe, kbd y high_var)
+    @classmethod
+    def from_demo(cls, artifacts: dict, vae: VAE):
+        """Use a freshly trained synthetic pipeline without reading a model file."""
+        engine = cls.__new__(cls)
+        engine._device = torch.device("cpu")
+        engine._deterministic_vae = True
+        engine._configure(artifacts, vae)
+        return engine
+
+    def _configure(self, pkl: dict, vae: VAE):
         self.scaler         = pkl["scaler"]
         self.num_cols       = pkl["num_cols"]
         self.cat_cols       = pkl["cat_cols"]
         self.all_feats      = pkl["all_feats"]
         self.threshold      = float(pkl["threshold"])
         self.latent_dim     = int(pkl["latent_dim"])
-        self._train_medians = pkl["train_medians"] 
+        self._train_medians = pkl["train_medians"]
         self.col_stats      = pkl["col_stats"]
         self.categories     = pkl["categories"]
 
-        # 2. Reconstruir VAE
-        vae_input_dim = int(pkl["vae_input_dim"])
-        self._vae = VAE(input_dim=vae_input_dim, latent_dim=self.latent_dim).to(self._device)
-        buf = io.BytesIO(pkl["vae_bytes"])
-        self._vae.load_state_dict(torch.load(buf, map_location=self._device))
-        self._vae.eval()
-
-        # 3. Modelo principal
+        self._vae = vae.to(self._device).eval()
         self._model = pkl["model"]
-
-        print(f"[ml_engine] OK Cargado | threshold={self.threshold:.4f} | features={len(self.all_feats)}")
 
     def _transform(self, X_raw: pd.DataFrame) -> pd.DataFrame:
         """
@@ -106,7 +109,7 @@ class MLEngine:
         # 1. Imputación nativa
         medians_aligned = self._train_medians.reindex(self.num_cols)
         X[self.num_cols] = X[self.num_cols].fillna(medians_aligned)
-        
+
         # Categóricas se rellenan y se fuerzan a string (nativas para CatBoost)
         X[self.cat_cols] = X[self.cat_cols].fillna("missing").astype(str)
 
@@ -116,7 +119,11 @@ class MLEngine:
         # 3. Features VAE
         tensor = torch.tensor(X[self.num_cols].values, dtype=torch.float32).to(self._device)
         with torch.no_grad():
-            recon, mu, _ = self._vae(tensor)
+            if self._deterministic_vae:
+                mu, _ = self._vae.encode(tensor)
+                recon = self._vae.decode(mu)
+            else:
+                recon, mu, _ = self._vae(tensor)
             err = torch.mean((tensor - recon) ** 2, dim=1).cpu().numpy()
             lat = mu.cpu().numpy()
 
@@ -127,7 +134,7 @@ class MLEngine:
         # 4. Retornar en el orden exacto del entrenamiento
         return X[self.all_feats]
 
-    def predict(self, row: Union[dict, pd.DataFrame]) -> tuple:
+    def predict_batch(self, row: Union[dict, pd.DataFrame]) -> tuple:
         if isinstance(row, dict):
             df_raw = pd.DataFrame([row])
         else:
@@ -140,10 +147,13 @@ class MLEngine:
 
         df_fe = self._transform(df_raw[orig_cols])
 
-        proba = float(self._model.predict_proba(df_fe)[0, 1])
-        label = "NOK" if proba >= self.threshold else "OK"
+        probas = self._model.predict_proba(df_fe)[:, 1]
+        labels = np.where(probas >= self.threshold, "NOK", "OK")
+        return labels, probas, df_fe
 
-        return label, proba, df_fe
+    def predict(self, row: Union[dict, pd.DataFrame]) -> tuple:
+        labels, probas, df_fe = self.predict_batch(row)
+        return str(labels[0]), float(probas[0]), df_fe
 
     @property
     def orig_feats(self) -> list:

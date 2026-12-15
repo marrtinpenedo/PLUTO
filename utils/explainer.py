@@ -6,11 +6,10 @@ Modulo de explicabilidad SHAP para el modelo CatBoost del Exp_05.
     5.1  Agregacion algebraica: suma de variables derivadas (_bin) a su base fisica.
     5.2  Filtro de relevancia: descarte relativo al 15% del Top-1 (minimo 3 vars).
     5.3  Balanceo dinamico Real/VAE: min=3, max=10, siempre Reales >= VAE.
-    5.4  Renombrado industrial: vae_err -> "Indice de Correlacion Global",
-         vae_lN -> "Patron Estructural N" (N = numero de dimension latente).
+    5.4  Renombrado industrial: vae_err -> "Error de reconstrucción del VAE",
+         vae_lN -> "Dimensión latente N" (N = numero de dimension latente).
 """
 
-import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -20,15 +19,13 @@ import catboost as cb  # <-- Usamos CatBoost nativo en lugar de la libreria shap
 if TYPE_CHECKING:
     from utils.ml_engine import MLEngine
 
-warnings.filterwarnings("ignore")
-
 
 # ── Nombres industriales ──────────────────────────────────────────────────────
-#   vae_err      -> "Indice de Correlacion Global"
-#   vae_lN     -> "Patron Estructural N"  (N = numero de dimension latente)
+#   vae_err      -> "Error de reconstrucción del VAE"
+#   vae_lN     -> "Dimensión latente N"  (N = numero de dimension latente)
 
 _INDUSTRIAL_NAMES: dict[str, str] = {
-    "vae_err": "Indice de Correlacion Global",
+    "vae_err": "Error de reconstrucción del VAE",
 }
 
 def _industrial_name(feat: str) -> str:
@@ -37,7 +34,7 @@ def _industrial_name(feat: str) -> str:
     if feat.startswith("vae_l"):
         suffix = feat[len("vae_l"):]
         n = suffix if suffix.isdigit() else suffix
-        return f"Patron Estructural {n}"
+        return f"Dimensión latente {n}"
     return feat
 
 

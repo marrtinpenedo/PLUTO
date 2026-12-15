@@ -1,42 +1,48 @@
-﻿#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-"""
-PLUTO - Sistema de Inspección de Calidad Industrial
-====================================================
-Proyecto PIIA - Cliente CTAG
+"""Start the PLUTO academic prototype on the loopback interface."""
 
-Motor    : Experimento 05 (VAE + CatBoost)
-Interfaz : Gradio  ->  http://localhost:7860
-
-Uso:
-    python main.py
-
-Si el modelo no está generado todavía:
-    python scripts/export_exp05_model.py
-    python main.py
-"""
-
+import argparse
 import os
-import sys
 
-# Fix encoding en terminales Windows
-if sys.platform == "win32":
-    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
+# Set these before Gradio is imported, including during app construction.
+# Gradio telemetry/version check and the Hugging Face Hub client telemetry are disabled.
+os.environ["GRADIO_ANALYTICS_ENABLED"] = "False"
+os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
-from app.ui import build_app
 
-if __name__ == "__main__":
-    application = build_app()
-    application.launch(
-        server_name="0.0.0.0",
+def launch_local(application):
+    return application.launch(
+        server_name="127.0.0.1",
         server_port=7860,
-        share=True,
-        show_error=True,
-        favicon_path=None,
+        share=False,
+        show_error=False,
+        quiet=True,
     )
 
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--demo", action="store_true", help="Use a model built from fictional data.")
+    source.add_argument("--model", type=str, help="Path to a trusted, authorized v2 joblib artifact.")
+    parser.add_argument("--ollama-model", help="Opt in to a model already installed in local Ollama.")
+    args = parser.parse_args()
+
+    from app.ui import build_app
+    from utils.ml_engine import MLEngine
+
+    examples = None
+    if args.demo:
+        from utils.demo import build_demo_engine, pick_examples
+        engine = build_demo_engine()
+        examples = pick_examples(engine)
+    else:
+        from pathlib import Path
+        engine = MLEngine(Path(args.model))
+
+    launch_local(build_app(
+        engine, demo=args.demo, ollama_model=args.ollama_model, examples=examples,
+    ))
+
+
+if __name__ == "__main__":
+    main()

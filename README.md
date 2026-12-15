@@ -1,288 +1,176 @@
-# PLUTO - Sistema de Inspeccion de Calidad Industrial
+# PLUTO — Explainable AI for Industrial Quality Control
 
-**Proyecto PIIA - Cliente CTAG**
+[Versión en español](README.es.md)
 
-Sistema de clasificacion de piezas industriales (OK/NOK) a partir de **102 variables de proceso**.
-Integra un pipeline VAE + CatBoost para el veredicto, explicabilidad via **SHAP nativo CatBoost**
-con agregacion real/VAE y balanceo dinamico, y diagnostico en lenguaje natural con un
-**LLM local (Ollama)** bajo el rol de Ingeniero Senior CTAG.
+PLUTO is an academic prototype that classifies industrial parts as **OK / NOK** from process variables and
+explains each prediction. It combines a variational autoencoder (VAE) with a CatBoost classifier, native
+CatBoost SHAP values and an optional local LLM served by Ollama, behind a Gradio interface.
 
-Todo el ecosistema sigue la filosofia **Local-First**: ningun dato sale de la maquina local,
-garantizando la privacidad industrial de CTAG sin depender de APIs en la nube.
+It was developed in the Artificial Intelligence degree at the University of Santiago de Compostela (USC) as a
+university project for a CTAG use case. PLUTO remains an academic prototype. The synthetic demo runs independently
+of the industrial dataset and trained artifacts.
 
----
+## 1. Project overview
 
-## Inicio Rapido
+| Question | Answer |
+|---|---|
+| Task | Binary classification of parts (OK / NOK) from process variables |
+| Data | Anonymised industrial table, ~10 000 parts, 100 input variables, imbalanced towards NOK (about 76 % NOK in the hold-out) |
+| Model | VAE features (reconstruction error + 12 latent dimensions) + CatBoost with native categoricals |
+| Explanations | CatBoost native SHAP, aggregated and rendered in a table |
+| Assistant | Optional local LLM (Ollama) that rewrites the prediction and SHAP table in natural language |
+| Interface | Gradio, bound to `127.0.0.1`, no public share link |
 
-### Requisitos previos
+## 2. Technology stack
 
-- Python >= 3.10, < 3.13 (recomendado: 3.11.x)
-- [Ollama](https://ollama.com/) instalado (para el chatbot LLM)
-- Conda o venv
+Python · PyTorch (VAE) · CatBoost (classifier and SHAP) · pandas · scikit-learn · Gradio · Ollama (optional).
 
-### Instalacion
+## 3. Application preview
+
+> Everything below comes from the **synthetic demo** (`python main.py --demo`): fictional signals, a tiny model
+> trained at start-up and no industrial data. Its probabilities say nothing about the historical experiments.
+
+| Predicted OK | Predicted NOK |
+|---|---|
+| ![Synthetic demo, OK](docs/assets/demo-ok.png) | ![Synthetic demo, NOK](docs/assets/demo-nok.png) |
+
+The assistant is optional. Without Ollama the application keeps working and says so:
+
+![Assistant without Ollama](docs/assets/demo-assistant-unavailable.png)
+
+A short screen recording is available in [`docs/assets/demo-walkthrough.webm`](docs/assets/demo-walkthrough.webm).
+The screenshots were captured with [`scripts/capture_demo_screenshots.py`](scripts/capture_demo_screenshots.py).
+No screenshot shows a real LLM answer: Ollama was not installed on the machine used to prepare them.
+
+## 4. System architecture
+
+```mermaid
+flowchart LR
+    A[Process variables<br/>CSV / Excel / form] --> B[Validation and imputation]
+    B --> C[Scaler + VAE encoder<br/>error + latent features]
+    C --> D[CatBoost classifier<br/>P&#40;NOK&#41;]
+    D --> E{P&#40;NOK&#41; ≥ threshold}
+    E -->|yes| F[NOK]
+    E -->|no| G[OK]
+    D --> H[Native CatBoost SHAP]
+    H --> I[Top contributions table]
+    F --> J[Gradio UI]
+    G --> J
+    I --> J
+    I -.optional.-> K[Local LLM via Ollama<br/>127.0.0.1:11434]
+    K -.text.-> J
+```
+
+| Module | Role |
+|---|---|
+| [`app/ui.py`](app/ui.py) | Gradio interface: form, file upload, batch prediction, assistant |
+| [`utils/ml_engine.py`](utils/ml_engine.py) | Feature pipeline (imputation, scaling, VAE features) and prediction |
+| [`utils/explainer.py`](utils/explainer.py) | SHAP values from CatBoost, aggregation and selection of the top contributions |
+| [`utils/llm_client.py`](utils/llm_client.py) | Prompt construction and streaming client for a local Ollama server |
+| [`utils/demo.py`](utils/demo.py) | Fictional data generator and small reproducible demo model |
+| [`scripts/export_exp05_model.py`](scripts/export_exp05_model.py) | Training/export pipeline of the selected experiment (needs the authorised dataset) |
+| [`data/raw/`](data/raw/) | Original anonymised CTAG dataset authorised for public inclusion |
+| [`research/`](research) | The eleven experiments, notebooks and historical results |
+
+## 5. Experimental results
+
+Eleven approaches were compared on the same stratified 80/20 split (historical values in
+[`research/evaluation/experiment_results.json`](research/evaluation/experiment_results.json)). **Exp_05, VAE + CatBoost,
+was selected because it had the highest Recall on the OK class**, the criterion given priority in the project.
+
+![Comparison of the eleven experiments](docs/assets/experiment_comparison.png)
+
+| Metric (Exp_05, historical) | Value |
+|---|---:|
+| F1 weighted | 0.67 |
+| F1 macro | 0.57 |
+| F1 OK | 0.36 |
+| F1 NOK | 0.77 |
+| Recall OK | 0.39 |
+| Recall NOK | 0.76 |
+
+These are modest results and should be read as such:
+
+- The OK class is the minority one, so the metrics for that class are the hardest. Exp_05 trades NOK recall for
+  OK recall; models with a higher F1 weighted (e.g. Exp_06, 0.71) were not selected because their Recall OK is lower.
+- The F1 macro of the eleven experiments stays between 0.51 and 0.58 even though the approaches are very different.
+  One hypothesis consistent with this is that the available variables carry limited information about the target;
+  the repository does not contain the analysis that would confirm it, and nothing here blames the data provider.
+- The hold-out set has 1 999 parts and no confidence intervals were computed.
+
+> **Version caveat.** The historical Exp_05 numbers are consistent with the *v2* pipeline in
+> `scripts/export_exp05_model.py` (native categoricals, balanced class weights, threshold chosen on out-of-fold F1 macro).
+> Re-running that script in a new environment gave Recall OK 0.36, F1 OK 0.35, F1 macro 0.57, ROC-AUC 0.62, i.e. close but
+> not identical. The older script `research/models/experiment_05_ultimate_vae_fe.py` is a different (v1) pipeline and
+> gives Recall OK 0.28. Details in [`docs/portfolio/verification.md`](docs/portfolio/verification.md).
+
+## 6. Explainability and LLM integration
+
+PLUTO keeps four things apart:
+
+1. **Classifier prediction** — P(NOK) and the OK/NOK decision (NOK if P(NOK) is at least the model threshold).
+2. **Feature contributions** — CatBoost SHAP values. They describe how the *model* reached its score: positive pushes
+   towards NOK, negative towards OK. VAE reconstruction error and latent dimensions are computed features, not sensors.
+3. **Natural-language interpretation** — an optional local LLM receives the prediction, the threshold actually used by
+   the classifier and the selected SHAP table, and rephrases them. It can be wrong and has no access to the process.
+4. **Physical causality of defects** — *cannot* be established with these tools. SHAP is not causal, and the
+   assistant is a text generator, not an autonomous agent or a root-cause analysis system.
+
+Ollama is opt-in (`--ollama-model <installed model>`), talks only to `127.0.0.1:11434`, refuses cloud-hosted models and
+degrades to a plain message if the server or model is missing.
+
+## 7. Getting started
+
+Requirements: Python 3.11 (the only version tested; 3.10–3.12 are the declared target). PyTorch is the largest dependency.
 
 ```bash
-# 1. Activar entorn
-conda activate pluto
-# o: python -m venv .venv && .venv\Scripts\activate
-
-# 2. Instalar dependencias Python
-pip install -r requirements.txt
-
-# 3. Descargar el modelo de lenguaje (solo la primera vez)
-ollama pull llama3
-
-# 4. Arrancar Ollama en una terminal separada (necesario para el chatbot)
-ollama run llama3
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-app.txt                    # CPU PyTorch: add --extra-index-url https://download.pytorch.org/whl/cpu
+python main.py --demo                                  # http://127.0.0.1:7860
 ```
 
-### Generar el artefacto del modelo (primera vez)
-
-Si `models/exp05_vae_catboost_v2.pkl` no existe:
+The demo trains a very small model on fictional data in a few seconds, then lets you load an OK or a NOK example
+and inspect the prediction and SHAP table. To try the assistant:
 
 ```bash
-# Ejecutar desde la raiz del proyecto. Tarda ~40 s en CPU.
-python scripts/export_exp05_model.py
+ollama pull <model>                                    # any model you choose
+python main.py --demo --ollama-model <model>
 ```
 
-### Arrancar la interfaz
+Other options:
 
 ```bash
-python main.py
+python -m utils.demo ./demo-inputs                     # fictional CSV files for the upload / batch panels
+python main.py --model path/to/artifact.pkl            # authorised v2 artifact you trust (see below)
+pip install pytest && pytest                           # test suite (about one minute)
 ```
 
-Interfaz disponible en: **http://localhost:7860**
+`--model` loads a joblib file, which can execute arbitrary code: only use artifacts you generated yourself or that
+come from a source you trust. The synthetic demo trains its own model at startup. Training the historical
+pipeline requires the authorised dataset (`python scripts/export_exp05_model.py --data <file> --output <pkl>`,
+dependencies in `requirements-train.txt`). `requirements.txt` lists the larger set used by the research experiments.
 
----
+## 8. Limitations and data privacy
 
-## Arquitectura del Sistema
+- Academic prototype; results were not validated in production and the metrics above are modest.
+- CTAG authorised public inclusion of the original anonymised dataset in [`data/raw/`](data/raw/).
+  The project review records the scope of that permission and the decisions still open for historical supporting
+  materials. [Privacy, licences and permissions](docs/portfolio/privacy-and-permissions.md)
+- The application binds to `127.0.0.1`, uses `share=False`, disables Gradio analytics and Hugging Face telemetry, and
+  loads no remote fonts. A test checks that starting the app and making a prediction opens no non-local connection.
+- Synthetic labels follow an invented rule: the demo shows how the pipeline works, not that it detects defects.
+- SHAP and LLM text must not be used to decide physical corrective actions.
 
-```
-+-------------------------------------------------------------------+
-|                  INTERFAZ (app/ui.py - Gradio 5.50)              |
-|  Carga CSV/Excel -> Formulario 102 vars -> Banner OK/NOK          |
-|  Slider P(NOK) | Tabla SHAP | Lotes | Ver Detalle | Chatbot LLM  |
-+------------------------------+------------------------------------+
-                               |
-           +-------------------+------------------+
-           |          BACKEND UTILS               |
-           +--------+-----------+-----------------+
-     ml_engine.py  explainer.py  llm_client.py
-     (pkl v2)      (SHAP nativo) (Ollama streaming)
-     102 -> 113    Real/VAE bal. System Prompt CTAG
-     features      max 10 vars   NOK_THRESHOLD=0.4606
-           |
-+----------v-----------+   +----------------------------------+
-|  LLM LOCAL (Ollama)  |   |  DATA (local, nunca sale)        |
-|    localhost:11434   |   |  data/raw/Dataset_01_Anon.xlsx   |
-|    llama3            |   |  models/exp05_vae_catboost_v2.pkl|
-+----------------------+   +----------------------------------+
-```
+Possible future work (not done): confidence intervals and repeated splits, calibrated probabilities, a documented
+data card, and the collection of additional process variables for evaluation.
 
-### Stack tecnologico
+## 9. Authors and acknowledgements
 
-| Capa  | Tecnologia                                    | Detalle                                                              |
-| ----- | --------------------------------------------- | -------------------------------------------------------------------- |
-| UI    | Gradio 5.50 (Base theme, Inter font)          | Dark theme CTAG; requiere fichero valido para prediccion             |
-| ML    | CatBoost + VAE (PyTorch)                      | Serializado en `.pkl` v2 con scaler + VAE state_dict + train_medians |
-| xAI   | CatBoost `get_feature_importance(ShapValues)` | Nativo CatBoost; balanceo Real/VAE; max 10 vars                      |
-| LLM   | Ollama (local)                                | LLaMA 3 o Mistral, sin llamadas externas                             |
-| Rutas | pathlib                                       | Compatible Windows (OneDrive) y Linux/macOS                          |
+Developed by the CTG GT14 team.
 
----
+- **Santiago Pereira Olmeda** · [GitHub](https://github.com/santipereeira)
+- **Martín Rodríguez Penedo** · [GitHub](https://github.com/marrtinpenedo)
+- **Lucas Andrea Martínez Calveiro** · [GitHub](https://github.com/lucasmtnz23)
 
-## Estructura del Proyecto
-
-```
-PLUTO/
-+-- app/
-|   +-- ui.py                        <- Interfaz Gradio (formulario + CSV + lotes + chatbot)
-+-- utils/
-|   +-- ml_engine.py                 <- Motor singleton: carga pkl v2 + predict pipeline
-|   +-- explainer.py                 <- SHAP v2.2: SHAP nativo CatBoost + balanceo Real/VAE
-|   +-- llm_client.py                <- Cliente Ollama: System Prompt + build_prompt + streaming
-+-- scripts/
-|   +-- export_exp05_model.py        <- Script one-shot para generar el pkl (~40 s)
-+-- research/
-|   +-- models/                      <- Experimentos Exp_01..11 + runner comparativo
-|   +-- notebooks/                   <- Analisis exploratorio
-|   +-- evaluation/                  <- Resultados de experimentos
-+-- models/
-|   +-- exp05_vae_catboost_v2.pkl    <- ARTEFACTO EN PRODUCCION (threshold=0.4606, 113 feats)
-+-- data/
-|   +-- raw/Dataset_01_Anonimizado.xlsx  <- Dataset de referencia (RGPD)
-+-- doc/
-|   +-- AVP1/                        <- Documentacion plan de proyecto (PDFs)
-|   +-- AVP2/                        <- Documentacion requisitos funcionales
-+-- main.py                          <- Entry point
-+-- requirements.txt
-
-```
-
----
-
-## Artefacto PKL v2 - Contenido
-
-`joblib.load()` devuelve un dict con estas claves:
-
-| Clave           | Tipo               | Uso                                                       |
-| --------------- | ------------------ | --------------------------------------------------------- |
-| `model`         | CatBoostClassifier | Modelo de clasificacion                                   |
-| `vae_bytes`     | bytes              | state_dict VAE serializado con `torch.save` en BytesIO    |
-| `vae_input_dim` | int                | Dimension de entrada para reconstruir la arquitectura VAE |
-| `scaler`        | StandardScaler     | Ajustado solo sobre `num_cols` del train pool             |
-| `num_cols`      | list[str]          | Columnas numericas originales                             |
-| `cat_cols`      | list[str]          | Columnas categoricas originales                           |
-| `train_medians` | pd.Series          | Medianas de entrenamiento para imputacion de nulos        |
-| `all_feats`     | list[str]          | Orden exacto de las 113 columnas que entran al modelo     |
-| `threshold`     | float              | Threshold calibrado OOF (produccion: **0.4606**)          |
-| `latent_dim`    | int                | Dimension latente VAE (valor: **12**)                     |
-| `col_stats`     | dict               | `{col: {min, max, mean}}` para rangos de la UI            |
-| `categories`    | dict               | `{col: [values]}` para dropdowns de la UI                 |
-
-> **v2 vs v1**: la v2 elimina `kbd` (KBinsDiscretizer), `oe` (OrdinalEncoder) y `high_var`.
-> Las categoricas se pasan directamente como strings nativos a CatBoost.
-
----
-
-## Modelo en Produccion: Experimento 05 (VAE + CatBoost)
-
-### Metricas en holdout 20%
-
-| Metrica                     | Valor                               |
-| --------------------------- | ----------------------------------- |
-| F1-Weighted                 | **0.67**                            |
-| F1-Macro                    | **0.57**                            |
-| F1 clase NOK                | **0.77**                            |
-| F1 clase OK                 | **0.36**                            |
-| Recall NOK                  | **0.76**                            |
-| **Recall OK**               | **0.39** (mejor de 11 experimentos) |
-| ROC-AUC                     | **0.63**                            |
-| **Threshold de produccion** | **0.4606** (OOF F1-Macro)           |
-| Features de entrada         | **113**                             |
-
-### Pipeline de feature engineering (102 -> 113 variables)
-
-```
-Entrada: 102 variables originales (num_cols + cat_cols)
-  1. Imputacion: mediana (numericas) / "missing" (categoricas)
-  2. StandardScaler (ajustado solo en train, solo vars numericas)
-  3. VAE Encoder (PyTorch)
-       -> vae_err  (error de reconstruccion MSE)
-       -> vae_l0 ... vae_l11  (12 dimensiones latentes)
-  4. CatBoost con categoricas nativas (auto_class_weights=Balanced)
-Output: 113 features -> CatBoostClassifier -> P(NOK) -> umbral 0.4606
-```
-
-### Arquitectura VAE
-
-```
-Encoder: Linear(in,64)->ReLU->Linear(64,32)->ReLU -> fc_mu(32,12) + fc_logvar(32,12)
-Decoder: Linear(12,32)->ReLU->Linear(32,64)->ReLU->Linear(64,in)
-```
-
----
-
-## Comparativa de Experimentos
-
-| Exp        | Modelo              | F1-W     | F1-M     | OK-F1    | NOK-F1   | Recall-OK | Tiempo   |
-| ---------- | ------------------- | -------- | -------- | -------- | -------- | --------- | -------- |
-| Exp_01     | LightGBM            | 0.68     | 0.51     | 0.17     | 0.85     | 0.11      | 4.6 s    |
-| Exp_02     | XGBoost + KMeans    | 0.69     | 0.56     | 0.31     | 0.81     | 0.28      | 155 s    |
-| Exp_03     | PyTorch MLP         | 0.68     | 0.56     | 0.31     | 0.80     | 0.28      | 225 s    |
-| Exp_04     | Cluster+Conquer     | 0.69     | 0.57     | 0.32     | 0.81     | 0.29      | 113 s    |
-| **Exp_05** | **VAE+CatBoost v2** | **0.67** | **0.57** | **0.36** | **0.77** | **0.39**  | **40 s** |
-| Exp_06     | XGBOD               | 0.71     | 0.58     | 0.34     | 0.83     | 0.28      | 246 s    |
-| Exp_07     | DART+UMAP           | 0.69     | 0.57     | 0.32     | 0.82     | 0.27      | 757 s    |
-| Exp_08     | ASL+LightGBM        | 0.69     | 0.56     | 0.31     | 0.81     | 0.27      | 15 s     |
-| Exp_09     | SupMin+TabM         | 0.68     | 0.51     | 0.17     | 0.85     | 0.11      | 221 s    |
-| Exp_10     | CleanLab+Stack      | 0.69     | 0.51     | 0.16     | 0.86     | 0.09      | 43 s     |
-| Exp_11     | Ultimate Hybrid     | 0.69     | 0.52     | 0.19     | 0.86     | 0.11      | 730 s    |
-
-**Criterio de seleccion:** Recall OK es la metrica prioritaria para CTAG.
-Exp_05 v2 es el maximo absoluto en Recall OK con un tiempo de entrenamiento razonable.
-
----
-
-## Explicabilidad SHAP v2.2
-
-El modulo `utils/explainer.py` aplica cinco pasos en orden:
-
-1. **SHAP crudos** via `get_feature_importance(pool, type='ShapValues')` (CatBoost nativo).
-2. **Agregacion algebraica**: columnas `_bin` se suman al SHAP del sensor base (retrocompat. v1).
-3. **Filtro 15%**: descarta features con `|SHAP| < 0.15 * |top1|` (minimo 3 vars).
-4. **Balanceo Real/VAE**: garantiza `n_reales >= n_vae`, max 10, min 3.
-5. **Renombrado industrial**: `vae_err` -> "Indice de Correlacion Global"; `vae_lN` -> "Patron Estructural N".
-
-**Semantica de signo**: SHAP > 0 empuja hacia NOK (defecto); SHAP < 0 hacia OK (calidad).
-
----
-
-## LLM Local - Configuracion
-
-| Parametro | Valor                                           |
-| --------- | ----------------------------------------------- |
-| Endpoint  | `http://localhost:11434/api/generate`           |
-| Modelo    | `llama3` (configurable en `LLM_MODEL`)          |
-| Timeout   | 90 s                                            |
-| Umbral    | **0.4606** (`NOK_THRESHOLD` en `llm_client.py`) |
-
-El prompt al LLM incluye veredicto, probabilidad, decision y tabla SHAP ya renombrada
-(sin nombres tecnicos como `vae_l*`). La estructura de respuesta es adaptativa segun
-el tipo de pregunta (diagnostico general, causa del defecto, variable concreta, etc.).
-
----
-
-## Diseno UI Industrial
-
-Paleta dark premium para operarios de planta:
-
-| Elemento        | Hex                              |
-| --------------- | -------------------------------- |
-| Fondo global    | `#0c1629`                        |
-| Contenedores    | `#111c30`                        |
-| Texto principal | `#f8fafc`                        |
-| Banner OK       | fondo `#064e3b`, texto `#34d399` |
-| Banner NOK      | fondo `#7f1d1d`, texto `#f87171` |
-| Boton primario  | `#2563eb`                        |
-
-**Reglas UI**: cero emojis, cero text-tags, `result_slider` no interactivo,
-prediccion bloqueada hasta fichero valido cargado.
-
----
-
-## Constantes Criticas
-
-| Constante        | Valor              | Fichero(s)                                                         |
-| ---------------- | ------------------ | ------------------------------------------------------------------ |
-| NOK threshold    | **0.4606**         | `llm_client.py -> NOK_THRESHOLD`; `ml_engine.py -> self.threshold` |
-| LATENT_DIM       | **12**             | `scripts/export_exp05_model.py`                                    |
-| VAE_EPOCHS       | **15**             | `scripts/export_exp05_model.py`                                    |
-| SHAP 15% filter  | `0.15 * abs(top1)` | `explainer.py -> explain()`                                        |
-| SHAP table range | min=3, max=10      | `explainer.py -> explain(top_k_range=(3,10))`                      |
-| SECTION_SZ       | 20 vars/acordeon   | `app/ui.py`                                                        |
-| GROUP_SIZE       | 4 inputs/fila      | `app/ui.py`                                                        |
-
----
-
-## Privacidad y Cumplimiento
-
-- **Local-First**: ningun dato de proceso sale del equipo local. Sin APIs externas.
-- **Dataset anonimizado**: `Dataset_01_Anonimizado.xlsx` cumple RGPD.
-- **LLM local**: Ollama corre en `localhost`. Las consultas nunca abandonan la red local.
-- **Sin telemetria**: el sistema no registra ni envia metricas de uso.
-
----
-
-## Licencia y Contacto
-
-Proyecto desarrollado para **CTAG** por el equipo **CTG GT14**:
-
-- Santiago Pereira
-- Martin Rodriguez
-- Lucas A. Martinez
-
-**Universidad de Santiago de Compostela (USC) - PIIA 2025/2026**
-
-Todos los datos estan anonimizados conforme al Reglamento General de Proteccion de Datos (RGPD).
+Artificial Intelligence degree, University of Santiago de Compostela (USC), PIIA 2025/2026. Thanks to CTAG for
+proposing the use case. A project-wide licence remains a team decision.

@@ -30,3 +30,6 @@ temp/
 # Modelos generados: conservar solo el artefacto productivo versionado
 models/*.pkl
 !models/exp05_vae_catboost_v2.pkl
+
+# Local portfolio demo inputs and plotting cache
+/pluto-demo-inputs/

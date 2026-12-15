@@ -1,14 +1,15 @@
 ﻿#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-export_exp05_model_v2.py
-========================
+export_exp05_model.py
+=====================
 Pipeline optimizado: VAE + CatBoost Nativo.
 - Aprovecha el manejo nativo de categóricas de CatBoost.
 - Gestiona el desbalanceo extremo (90% NOK) con auto_class_weights.
 - Evalúa y calibra considerando AMBAS clases (OK y NOK).
 """
 
+import argparse
 import io
 import time
 import warnings
@@ -38,13 +39,6 @@ MODEL_OUT  = BASE_DIR / "models" / "exp05_vae_catboost_v2.pkl"
 RANDOM_STATE = 42
 LATENT_DIM   = 12
 VAE_EPOCHS   = 15
-
-# -- Seeds globales -----------------------------------------------------------
-np.random.seed(RANDOM_STATE)
-torch.manual_seed(RANDOM_STATE)
-if torch.cuda.is_available():
-    torch.cuda.manual_seed_all(RANDOM_STATE)
-
 
 # ==============================================================================
 # VAE
@@ -199,18 +193,26 @@ def apply_fe(
 # Entrenamiento principal
 # ==============================================================================
 def main():
+    parser = argparse.ArgumentParser(description="Export the historical PLUTO v2 pipeline.")
+    parser.add_argument("--data", type=Path, default=DATA_PATH, help="Authorized training workbook.")
+    parser.add_argument("--output", type=Path, default=MODEL_OUT, help="Output joblib artifact.")
+    args = parser.parse_args()
+    np.random.seed(RANDOM_STATE)
+    torch.manual_seed(RANDOM_STATE)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(RANDOM_STATE)
     t0 = time.time()
     print("=" * 65)
     print("  EXPORT EXP_05 - VAE + CatBoost NATIVO (Balanceado) -> pkl")
     print("=" * 65)
 
-    if not DATA_PATH.exists():
-        raise FileNotFoundError(f"Dataset no encontrado: {DATA_PATH}")
+    if not args.data.exists():
+        raise FileNotFoundError(f"Dataset no encontrado: {args.data}")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"\n  Dispositivo: {device}")
 
-    X_df, y = load_raw_data(DATA_PATH)
+    X_df, y = load_raw_data(args.data)
 
     # Distribución de clases real
     nok_pct = (y == 1).mean() * 100
@@ -370,10 +372,10 @@ def main():
         "versions":       versions,
     }
 
-    MODEL_OUT.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(pkl_payload, MODEL_OUT)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(pkl_payload, args.output)
 
-    print(f"\n Artefacto limpio serializado en: {MODEL_OUT}")
+    print(f"\n Artefacto limpio serializado en: {args.output}")
     print(f" Tiempo total: {time.time() - t0:.1f}s")
     print("=" * 65)
 
