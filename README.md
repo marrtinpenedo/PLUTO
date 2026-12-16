@@ -1,5 +1,7 @@
 # PLUTO — Explainable AI for Industrial Quality Control
 
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white) ![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white) ![CatBoost](https://img.shields.io/badge/CatBoost-FFCC00?style=for-the-badge) ![SHAP](https://img.shields.io/badge/SHAP-5B4B8A?style=for-the-badge) ![Gradio](https://img.shields.io/badge/Gradio-F97316?style=for-the-badge&logo=gradio&logoColor=white) ![Ollama](https://img.shields.io/badge/Ollama-111111?style=for-the-badge&logo=ollama&logoColor=white) ![scikit-learn](https://img.shields.io/badge/scikit-learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
+
 [Versión en español](README.es.md)
 
 PLUTO is an academic prototype that classifies industrial parts as **OK / NOK** from process variables and
@@ -58,24 +60,23 @@ does not use the industrial model or assess industrial performance: [synthetic N
 ## 4. System architecture
 
 ```mermaid
-%%{init: {"flowchart": {"rankSpacing": 28, "nodeSpacing": 35}}}%%
-flowchart TD
-    Input["Process variables · CSV, Excel or form"] --> Validate["Gradio · validation and defaults"]
-    Validate --> Numeric["Numeric · imputation and standardisation"]
-    Validate --> Category["Categorical · missing-value fill and strings"]
-    Numeric --> VAE["VAE · latent means and reconstruction error"]
-    Numeric --> Features["CatBoost inputs · original and VAE features"]
+flowchart LR
+    Input["Process data<br/>CSV · Excel · form"] --> Validate["Gradio<br/>validate and fill defaults"]
+    Validate --> Numeric["Numeric preprocessing<br/>impute and standardize"]
+    Validate --> Category["Categorical preprocessing<br/>fill missing values and cast to text"]
+    Numeric --> VAE["VAE<br/>latent means + reconstruction error"]
+    Numeric --> Features["CatBoost feature set<br/>original + VAE features"]
     Category --> Features
     VAE --> Features
-    Features --> Model["CatBoost · P(NOK)"]
-    Model --> Decision["Decision · NOK if P(NOK) ≥ threshold, else OK"]
-    Model --> SHAP["Native CatBoost SHAP · selected contributions"]
-    Decision --> Result["Gradio · prediction and SHAP table"]
+    Features --> Model["CatBoost<br/>P(NOK)"]
+    Model --> Decision["Threshold decision<br/>NOK if P(NOK) ≥ threshold"]
+    Model --> SHAP["Native CatBoost SHAP<br/>feature contributions"]
+    Decision --> Result["Gradio<br/>prediction + SHAP table"]
     SHAP --> Result
-    Result --> Context["LLM context · prediction, threshold and contributions"]
-    Question["Gradio · user question"] --> Context
-    Context --> Ollama["Local Ollama · optional interpretation"]
-    Ollama --> Answer["Gradio · natural-language response"]
+    Result --> Context["LLM context<br/>prediction · threshold · SHAP"]
+    Question["Gradio<br/>user question"] --> Context
+    Context --> Ollama["Local Ollama<br/>optional interpretation"]
+    Ollama --> Answer["Gradio<br/>natural-language response"]
 ```
 
 | Module | Role |
