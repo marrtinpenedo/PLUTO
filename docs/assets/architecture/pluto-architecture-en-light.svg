@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="930" viewBox="0 0 850 930" role="img" lang="en" aria-labelledby="title description">
+  <title id="title">PLUTO system architecture</title>
+  <desc id="description">Process data is validated, preprocessed, scored by CatBoost and optionally interpreted with a local LLM.</desc>
+  <rect width="850" height="930" fill="#ffffff"/>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#718096"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round"
+     stroke="#718096" stroke-width="1.7" marker-end="url(#arrow)">
+    <path d="M 425 79 V 96"/>
+    <path d="M 425 164 V 177 L 270 191"/>
+    <path d="M 425 164 V 177 L 580 191"/>
+    <path d="M 270 259 V 286"/>
+    <path d="M 385 259 L 520 286"/>
+    <path d="M 580 259 V 286"/>
+    <path d="M 385 320 H 465"/>
+    <path d="M 580 354 L 425 376"/>
+    <path d="M 425 444 V 455 L 270 466"/>
+    <path d="M 425 444 V 455 L 580 466"/>
+    <path d="M 270 534 L 345 556"/>
+    <path d="M 580 534 L 505 556"/>
+    <path d="M 425 624 V 646"/>
+    <path d="M 245 680 H 310"/>
+    <path d="M 425 714 V 736"/>
+    <path d="M 425 804 V 826"/>
+  </g>
+  <g id="input">
+    <rect x="310" y="11" width="230" height="68" rx="9" fill="#f1f6ff" stroke="#3b6fd8" stroke-width="1.35"/>
+    <path d="M 311 21 V 69" stroke="#3b6fd8" stroke-width="3" stroke-linecap="round"/>
+    <text x="425" y="40" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Process data</text>
+    <text x="425" y="62" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">CSV · Excel · form</text>
+  </g>
+  <g id="validate">
+    <rect x="310" y="96" width="230" height="68" rx="9" fill="#f1f6ff" stroke="#3b6fd8" stroke-width="1.35"/>
+    <path d="M 311 106 V 154" stroke="#3b6fd8" stroke-width="3" stroke-linecap="round"/>
+    <text x="425" y="125" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Gradio</text>
+    <text x="425" y="147" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">validate + default values</text>
+  </g>
+  <g id="numeric">
+    <rect x="155" y="191" width="230" height="68" rx="9" fill="#effaf7" stroke="#14816f" stroke-width="1.35"/>
+    <path d="M 156 201 V 249" stroke="#14816f" stroke-width="3" stroke-linecap="round"/>
+    <text x="270" y="220" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Numeric preprocessing</text>
+    <text x="270" y="242" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">impute + standardize</text>
+  </g>
+  <g id="category">
+    <rect x="465" y="191" width="230" height="68" rx="9" fill="#effaf7" stroke="#14816f" stroke-width="1.35"/>
+    <path d="M 466 201 V 249" stroke="#14816f" stroke-width="3" stroke-linecap="round"/>
+    <text x="580" y="220" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Categorical preprocessing</text>
+    <text x="580" y="242" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">fill missing + cast to text</text>
+  </g>
+  <g id="vae">
+    <rect x="155" y="286" width="230" height="68" rx="9" fill="#effaf7" stroke="#14816f" stroke-width="1.35"/>
+    <path d="M 156 296 V 344" stroke="#14816f" stroke-width="3" stroke-linecap="round"/>
+    <text x="270" y="315" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">VAE</text>
+    <text x="270" y="337" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">latent means + reconstruction error</text>
+  </g>
+  <g id="features">
+    <rect x="465" y="286" width="230" height="68" rx="9" fill="#effaf7" stroke="#14816f" stroke-width="1.35"/>
+    <path d="M 466 296 V 344" stroke="#14816f" stroke-width="3" stroke-linecap="round"/>
+    <text x="580" y="315" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">CatBoost feature set</text>
+    <text x="580" y="337" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">original + VAE features</text>
+  </g>
+  <g id="model">
+    <rect x="310" y="376" width="230" height="68" rx="9" fill="#f5f2ff" stroke="#7555c9" stroke-width="1.35"/>
+    <path d="M 311 386 V 434" stroke="#7555c9" stroke-width="3" stroke-linecap="round"/>
+    <text x="425" y="405" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">CatBoost</text>
+    <text x="425" y="427" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">P(NOK)</text>
+  </g>
+  <g id="decision">
+    <rect x="155" y="466" width="230" height="68" rx="9" fill="#f5f2ff" stroke="#7555c9" stroke-width="1.35"/>
+    <path d="M 156 476 V 524" stroke="#7555c9" stroke-width="3" stroke-linecap="round"/>
+    <text x="270" y="495" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Threshold decision</text>
+    <text x="270" y="517" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">NOK if P(NOK) ≥ threshold</text>
+  </g>
+  <g id="shap">
+    <rect x="465" y="466" width="230" height="68" rx="9" fill="#f5f2ff" stroke="#7555c9" stroke-width="1.35"/>
+    <path d="M 466 476 V 524" stroke="#7555c9" stroke-width="3" stroke-linecap="round"/>
+    <text x="580" y="495" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Native CatBoost SHAP</text>
+    <text x="580" y="517" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">feature contributions</text>
+  </g>
+  <g id="result">
+    <rect x="310" y="556" width="230" height="68" rx="9" fill="#f1f6ff" stroke="#3b6fd8" stroke-width="1.35"/>
+    <path d="M 311 566 V 614" stroke="#3b6fd8" stroke-width="3" stroke-linecap="round"/>
+    <text x="425" y="585" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Gradio</text>
+    <text x="425" y="607" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">prediction + SHAP table</text>
+  </g>
+  <g id="question">
+    <rect x="15" y="646" width="230" height="68" rx="9" fill="#f1f6ff" stroke="#3b6fd8" stroke-width="1.35"/>
+    <path d="M 16 656 V 704" stroke="#3b6fd8" stroke-width="3" stroke-linecap="round"/>
+    <text x="130" y="675" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Gradio</text>
+    <text x="130" y="697" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">user question</text>
+  </g>
+  <g id="context">
+    <rect x="310" y="646" width="230" height="68" rx="9" fill="#fff7eb" stroke="#b76a1b" stroke-width="1.35"/>
+    <path d="M 311 656 V 704" stroke="#b76a1b" stroke-width="3" stroke-linecap="round"/>
+    <text x="425" y="675" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">LLM context</text>
+    <text x="425" y="697" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">prediction · threshold · SHAP</text>
+  </g>
+  <g id="ollama">
+    <rect x="310" y="736" width="230" height="68" rx="9" fill="#fff7eb" stroke="#b76a1b" stroke-width="1.35"/>
+    <path d="M 311 746 V 794" stroke="#b76a1b" stroke-width="3" stroke-linecap="round"/>
+    <text x="425" y="765" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Local Ollama</text>
+    <text x="425" y="787" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">optional interpretation</text>
+  </g>
+  <g id="answer">
+    <rect x="310" y="826" width="230" height="68" rx="9" fill="#fff7eb" stroke="#b76a1b" stroke-width="1.35"/>
+    <path d="M 311 836 V 884" stroke="#b76a1b" stroke-width="3" stroke-linecap="round"/>
+    <text x="425" y="855" text-anchor="middle" font-size="14.2px" font-weight="650" fill="#172033">Gradio</text>
+    <text x="425" y="877" text-anchor="middle" font-size="12.2px" font-weight="450" fill="#526174">natural-language response</text>
+  </g>
+</svg>

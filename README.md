@@ -59,25 +59,10 @@ does not use the industrial model or assess industrial performance: [synthetic N
 
 ## 4. System architecture
 
-```mermaid
-flowchart LR
-    Input["Process data<br/>CSV · Excel · form"] --> Validate["Gradio<br/>validate and fill defaults"]
-    Validate --> Numeric["Numeric preprocessing<br/>impute and standardize"]
-    Validate --> Category["Categorical preprocessing<br/>fill missing values and cast to text"]
-    Numeric --> VAE["VAE<br/>latent means + reconstruction error"]
-    Numeric --> Features["CatBoost feature set<br/>original + VAE features"]
-    Category --> Features
-    VAE --> Features
-    Features --> Model["CatBoost<br/>P(NOK)"]
-    Model --> Decision["Threshold decision<br/>NOK if P(NOK) ≥ threshold"]
-    Model --> SHAP["Native CatBoost SHAP<br/>feature contributions"]
-    Decision --> Result["Gradio<br/>prediction + SHAP table"]
-    SHAP --> Result
-    Result --> Context["LLM context<br/>prediction · threshold · SHAP"]
-    Question["Gradio<br/>user question"] --> Context
-    Context --> Ollama["Local Ollama<br/>optional interpretation"]
-    Ollama --> Answer["Gradio<br/>natural-language response"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture/pluto-architecture-en-dark.svg">
+  <img src="docs/assets/architecture/pluto-architecture-en-light.svg" alt="PLUTO system architecture" width="850">
+</picture>
 
 | Module | Role |
 |---|---|

@@ -59,25 +59,10 @@ utiliza el modelo industrial ni evalúa su rendimiento: [ejemplo NOK sintético]
 
 ## 4. Arquitectura
 
-```mermaid
-flowchart LR
-    Input["Variables de proceso<br/>CSV · Excel · formulario"] --> Validate["Gradio<br/>validación y valores por defecto"]
-    Validate --> Numeric["Preprocesamiento numérico<br/>imputar y estandarizar"]
-    Validate --> Category["Preprocesamiento categórico<br/>imputar y convertir a texto"]
-    Numeric --> VAE["VAE<br/>medias latentes + error de reconstrucción"]
-    Numeric --> Features["Entradas de CatBoost<br/>originales + características VAE"]
-    Category --> Features
-    VAE --> Features
-    Features --> Model["CatBoost<br/>P(NOK)"]
-    Model --> Decision["Decisión por umbral<br/>NOK si P(NOK) ≥ umbral"]
-    Model --> SHAP["SHAP nativo de CatBoost<br/>contribuciones de variables"]
-    Decision --> Result["Gradio<br/>predicción + tabla SHAP"]
-    SHAP --> Result
-    Result --> Context["Contexto del LLM<br/>predicción · umbral · SHAP"]
-    Question["Gradio<br/>pregunta del usuario"] --> Context
-    Context --> Ollama["Ollama local<br/>interpretación opcional"]
-    Ollama --> Answer["Gradio<br/>respuesta en lenguaje natural"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture/pluto-architecture-es-dark.svg">
+  <img src="docs/assets/architecture/pluto-architecture-es-light.svg" alt="Arquitectura de PLUTO" width="850">
+</picture>
 
 | Módulo | Función |
 |---|---|
